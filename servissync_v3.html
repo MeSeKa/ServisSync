@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServisSync Prototype v3</title>
+<meta name="claude:search" content="A clickable prototype of a shuttle coordination app with three roles: a rider phone app, a driver windshield cockpit and a coordinator desktop panel, on a stylised map of Istanbul's Anatolian side. A shared simulation clock with speed control drives all three; a demo view shows them side by side with presentation scenarios. Turkish by default with English, plus an observer panel for timing usability tasks.">
+<style>
+
+/* ServisSync prototype v3 (Project Part 3, group Next Stop).
+   Signal orange for the rider's action, cobalt for "Arrived", green for "Go", red only for full. */
+:root{color-scheme:light dark;--bg:light-dark(#e7e6e2,#17181b);--ink:light-dark(#16181d,#eceae6);
+--brand:#e5482d;--brand2:#c23a22;--teal:#0f7470;--cob:#2f5fe8;--grn:#16a34a;--red:#d92d20;--mut:#6b7079;--line:#e3e4e8;--card:#fff;--soft:#f3f4f6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--cob);outline-offset:2px}
+svg.i{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* facilitator strip */
+#fac{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px max(2vw,10px);font-size:14px}
+#fac b{font-size:15px;margin-inline-end:6px}
+#fac b small{font-weight:600;color:var(--mut);margin-inline-start:4px}
+.seg{display:flex;background:light-dark(#d6d5d0,#2a2c30);border-radius:10px;padding:3px}
+.seg button{padding:6px 12px;border-radius:8px;min-height:34px}
+.seg button[aria-pressed=true]{background:light-dark(#fff,#44474d);font-weight:700}
+.fbtn{padding:6px 12px;border-radius:10px;min-height:34px;background:light-dark(#d6d5d0,#2a2c30)}
+.sp{flex:1}
+#stage{display:flex;justify-content:center;padding:8px 12px 28px}
+body.testing .x{visibility:hidden}
+/* devices */
+.phone{width:390px;height:min(820px,calc(100dvh - 70px));min-height:640px;border:10px solid #111;border-radius:40px;background:var(--soft);color:#16181d;overflow:hidden;display:flex;flex-direction:column;position:relative;box-shadow:0 20px 50px #0003}
+.tablet{width:min(980px,100%);aspect-ratio:16/10;max-height:calc(100dvh - 70px);border:14px solid #000;border-radius:26px;background:#0d0f12;color:#fff;overflow:hidden;position:relative;box-shadow:0 20px 50px #0004}
+.desk{width:min(1200px,100%);min-height:680px;border-radius:12px;background:#f6f6f4;color:#16181d;overflow:hidden;position:relative;box-shadow:0 20px 50px #0003;display:flex;flex-direction:column}
+@media(max-width:600px){#stage:not(.dm){padding:0}#stage:not(.dm) .phone{width:100%;height:calc(100dvh - 52px);min-height:560px;border:0;border-radius:0;box-shadow:none}#stage:not(.dm) .tablet{aspect-ratio:auto;height:calc(100dvh - 52px);border-width:0;border-radius:0}}
+/* rider */
+.scr{flex:1;overflow-y:auto;padding:18px 18px 12px;display:flex;flex-direction:column;gap:12px}
+.top h1{font-size:22px;margin:0;line-height:1.15}
+.sub{color:var(--mut);font-size:14px}
+.card{background:var(--card);border-radius:18px;padding:14px 16px;box-shadow:0 1px 2px #0000000f}
+.stoprow{display:flex;align-items:center;gap:10px}
+.stoprow .nm{font-weight:700;font-size:17px}
+.link{color:var(--cob);font-weight:600;padding:8px 4px;min-height:44px}
+.eta{display:block;width:100%;text-align:start}
+.eta .big{font-size:44px;font-weight:800;line-height:1;letter-spacing:-.02em}
+.eta .big small{font-size:20px;font-weight:700;margin-inline-start:4px}
+.thread{position:relative;height:26px;margin:12px 4px 4px}
+.thread:before{content:"";position:absolute;left:0;right:0;top:12px;height:3px;background:#d5d8de;border-radius:2px}
+.thread .done{position:absolute;left:0;top:12px;height:3px;background:var(--cob);border-radius:2px;transition:width .8s}
+.thread .dot{position:absolute;top:6px;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid #c4c8cf;transform:translateX(-50%)}
+.thread .dot.me{border-color:var(--brand);width:19px;height:19px;top:4px}
+.thread .bus{position:absolute;top:0;transform:translateX(-50%);background:var(--cob);color:#fff;border-radius:8px;padding:2px 4px;display:flex;transition:left .8s}
+.thread .bus svg{width:18px;height:18px}
+.ok{color:var(--teal);font-weight:600;display:flex;gap:6px;align-items:center;font-size:15px}
+.big-btn{width:100%;min-height:76px;border-radius:20px;background:var(--brand);color:#fff;font-size:24px;font-weight:800;box-shadow:0 6px 0 var(--brand2);transition:transform .1s}
+.big-btn:active{transform:translateY(3px);box-shadow:0 3px 0 var(--brand2)}
+.big-btn.on{background:var(--teal);box-shadow:0 6px 0 #0a5754}
+.big-btn[disabled]{opacity:.5}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sec-btn{min-height:68px;border-radius:16px;background:#fff;border:2px solid #d5d8de;font-weight:700;font-size:17px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px}
+.sec-btn small{font-weight:500;font-size:13px;color:var(--mut)}
+.sec-btn[disabled]{opacity:.55;cursor:not-allowed}
+.banner{border-radius:14px;padding:10px 14px;font-weight:700;display:flex;gap:8px;align-items:center}
+.banner.t{background:#dff2ef;color:#0a5754}.banner.o{background:#fde9e4;color:#9b2c17}
+.banner.col{flex-direction:column;align-items:stretch;gap:6px}
+.banner.col .h{display:flex;gap:8px;align-items:center}
+.banner .s2{font-weight:500;font-size:14px}
+.undo2{align-self:flex-start;background:#fff;border:2px solid #f0b7a8;color:#9b2c17;border-radius:12px;padding:8px 16px;font-weight:800;min-height:44px}
+.nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:#fff}
+.nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;padding:8px 0 10px;color:var(--mut);min-height:56px;position:relative}
+.nav button[aria-current=page]{color:var(--brand);font-weight:700}
+.nav .bd{position:absolute;top:4px;left:calc(50% + 6px);background:var(--brand);color:#fff;border-radius:999px;font-size:11px;font-weight:800;padding:0 6px;line-height:17px}
+.back{display:flex;align-items:center;gap:4px;font-weight:600;color:var(--cob);min-height:44px;padding:0 4px 0 0;align-self:flex-start}
+.map{border-radius:18px;overflow:hidden;background:#e4ebe8;height:260px;position:relative}
+.map svg{width:100%;height:100%;display:block}
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px}
+.sw{width:52px;height:30px;border-radius:15px;background:#c4c8cf;position:relative;flex:none}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
+.sw[aria-checked=true]{background:var(--teal)}.sw[aria-checked=true]:after{left:25px}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:14px;padding:10px}
+.center h2{font-size:28px;margin:0;line-height:1.15}
+.ring{width:190px;height:190px;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:46px;font-weight:800;font-variant-numeric:tabular-nums}
+.ack{background:#dff2ef;color:#0a5754;border-radius:14px;padding:12px 16px;font-weight:800;font-size:18px}
+.shake{animation:sh .4s 2}@keyframes sh{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.list button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:56px;padding:0 4px;border-bottom:1px solid var(--line);font-size:16px;text-align:start}
+.chip{display:inline-flex;gap:6px;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;background:#eef0f3}
+.nl{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.nl:last-child{border:0}
+.nl .ic{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#eef0f3;flex:none}
+.nl .ic.t{background:#dff2ef;color:#0a5754}.nl .ic.o{background:#fde9e4;color:#9b2c17}
+.nl b{display:block;font-size:15px}
+/* driver */
+.ck{height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:18px 24px 20px;gap:10px;position:relative}
+.ck .hd{display:flex;align-items:center;gap:14px;font-size:17px;color:#aab0ba}
+.ck .hd .seats{margin-inline-start:auto;font-size:44px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+.ck .hd .seats.f{color:#ff6b5e}
+.ck .hd .seats small{font-size:16px;color:#aab0ba;font-weight:600;margin-inline-start:6px}
+.stopcard{display:flex;flex-direction:column;justify-content:center;gap:8px}
+.stopcard.in{animation:slide .55s cubic-bezier(.2,.8,.2,1)}
+@keyframes slide{from{transform:translateX(70%);opacity:0}to{transform:none;opacity:1}}
+.stopcard .lbl{font-size:22px;color:#aab0ba;font-weight:700}
+.stopcard .nm{font-size:clamp(46px,8vw,80px);font-weight:900;line-height:1.02;letter-spacing:-.01em}
+.stopcard .meta{display:flex;flex-wrap:wrap;gap:12px 30px;font-size:clamp(26px,3.8vw,40px);font-weight:800;margin-top:4px;align-items:center}
+.stopcard .meta span{display:flex;align-items:center;gap:10px}
+.stopcard .meta .m{color:#8d939d;font-size:.75em}
+.stopcard .meta .okc{color:#4ade80}
+.stopcard .meta svg{width:36px;height:36px}
+.stopcard .then{font-size:18px;color:#8d939d;font-weight:600}
+.hchip{align-self:flex-start;background:#fff;color:#0d0f12;border-radius:12px;padding:6px 14px;font-size:24px;font-weight:800;display:flex;gap:8px;align-items:center}
+.fullbox{align-self:flex-start;border:4px solid var(--red);color:#fff;background:#3a1210;border-radius:14px;padding:8px 20px;font-size:clamp(30px,4.8vw,46px);font-weight:900}
+.notif{color:#9aa1ab;font-size:19px;font-weight:600;display:flex;gap:8px;align-items:center}
+.notif.b{color:#7ee0c9}
+.tablet.full{border-color:var(--red)}
+.go{position:relative;width:100%;min-height:108px;border-radius:22px;color:#fff;font-size:38px;font-weight:900;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;border:3px solid transparent}
+.go.b{background:#1a2550;border-color:#3a5bd0}.go.g{background:#0f3b22;border-color:#22a355}
+.go .fill{position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--p,0))}
+.go.b .fill{background:var(--cob)}.go.g .fill{background:var(--grn)}
+.go span{position:relative;display:flex;flex-direction:column;align-items:center}
+.go small{font-size:15px;font-weight:600;opacity:.8}
+.ckbar{display:flex;gap:10px;align-items:center}
+.ckbar .ib{min-width:64px;min-height:64px;border-radius:16px;background:#1d2229;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:#aab0ba;gap:2px}
+.spk{position:absolute;top:16px;right:50%;transform:translateX(50%);background:#fff;color:#0d0f12;border-radius:999px;padding:6px 14px;font-weight:700;display:flex;gap:6px;align-items:center;font-size:15px;opacity:0;transition:opacity .3s;max-width:80%}
+.spk.on{opacity:1}
+.help{position:absolute;inset:0;background:#05070af0;z-index:6;display:grid;grid-template-rows:auto 1fr auto;padding:18px 24px 20px;gap:10px}
+.help .hz{border:3px dashed #ffd166;border-radius:16px;color:#ffd166;font-weight:800;font-size:22px;padding:10px 14px;display:flex;gap:12px;align-items:center}
+.help .hz i{font-style:normal;background:#ffd166;color:#111;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;flex:none}
+.help .hz span{font-weight:600;font-size:18px;color:#fff}
+.help .mid{display:flex;flex-direction:column;justify-content:center;gap:14px}
+.help .okb{background:#ffd166;color:#111;border-radius:16px;min-height:64px;font-size:24px;font-weight:900;padding:0 30px;align-self:center}
+/* coordinator */
+.chrome{height:34px;background:#dcdcd8;display:flex;align-items:center;gap:6px;padding:0 12px}
+.chrome i{width:11px;height:11px;border-radius:50%;background:#bdbdb8}
+.chrome span{margin-inline-start:14px;background:#f2f2ef;border-radius:6px;padding:3px 12px;font-size:12px;color:#6b7079}
+.ch{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:14px 24px;background:#fff;border-bottom:1px solid var(--line)}
+.ch h1{font-size:20px;margin:0}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button{padding:8px 14px;border-radius:10px;min-height:40px;font-weight:600;color:var(--mut)}
+.tabs button[aria-current=page]{background:#16181d;color:#fff}
+.bell{position:relative;display:flex;align-items:center;gap:6px;font-weight:700;padding:6px 10px;border-radius:10px;min-height:40px}
+.bell .bd{background:var(--red);color:#fff;border-radius:999px;font-size:12px;padding:0 7px;line-height:20px}
+.shift{border:1px solid #cfd2d8;border-radius:10px;padding:8px 12px;font-size:15px;background:#fff;min-height:40px}
+.cbody{padding:20px 24px;display:grid;grid-template-columns:1fr 330px;gap:20px;flex:1;align-items:start}
+.cbody.one{grid-template-columns:1fr}
+.cmain{display:flex;flex-direction:column;gap:16px}
+.lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.lc{background:#fff;border-radius:16px;padding:16px;text-align:start;border:2px solid transparent;display:flex;flex-direction:column;gap:6px;min-height:150px}
+.lc:hover{border-color:#cfd2d8}
+.lc .pc{font-size:44px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.lc .mb{height:10px;border-radius:5px;background:#eceef1;overflow:hidden}
+.lc .mb i{display:block;height:100%;background:var(--teal)}
+.lc.over{border-color:var(--red);background:#fff6f4}.lc.over .pc{color:var(--red)}.lc.over .mb i{background:var(--red)}
+.lc .w{color:var(--red);font-weight:700;display:flex;gap:6px;align-items:center;font-size:14px}
+.cact{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.pbtn{background:#16181d;color:#fff;border-radius:12px;padding:12px 22px;font-weight:700;min-height:48px}
+.gbtn{background:#fff;border:1px solid #cfd2d8;border-radius:12px;padding:12px 22px;font-weight:600;min-height:48px}
+.pubok{background:#dff2ef;color:#0a5754;border-radius:12px;padding:10px 14px;font-weight:700;display:flex;gap:8px;align-items:center}
+.ntc{background:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ntc h3{margin:0;font-size:17px;display:flex;gap:8px;align-items:center}
+.nc{border-radius:12px;padding:12px;border:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.nc.r{border-color:#f3b4a6;background:#fff6f4}.nc.g{border-color:#a7d8cf;background:#f0faf8}
+.nc .h{font-weight:700;display:flex;gap:8px;align-items:flex-start}
+.nc .h svg{margin-top:1px}
+.nc .pr{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:6px;border-top:1px dashed var(--line)}
+.nc .pr .who{flex:1 1 120px;font-size:14px}.nc .pr .who b{display:block;font-size:15px}
+.nc .pr button,.nc .act{border-radius:10px;padding:6px 12px;min-height:40px;border:1px solid #cfd2d8;font-weight:600;background:#fff}
+.nc .pr button.sel{background:#16181d;color:#fff;border-color:#16181d}
+.nc .act{background:#7d2412;color:#fff;border:0;align-self:flex-start}
+.roll{display:grid;grid-template-columns:240px 1fr;gap:16px}
+.rl button{width:100%;display:flex;justify-content:space-between;background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:8px;font-weight:600;min-height:48px;border:2px solid transparent}
+.rl button[aria-current=true]{border-color:#16181d}
+.rp{background:#fff;border-radius:16px;padding:18px}
+.ex{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.ex .who{flex:1 1 180px}.ex .who b{display:block}
+.ex button{border-radius:10px;padding:8px 14px;min-height:44px;border:1px solid #cfd2d8;font-weight:600}
+.ex button.sel{background:#16181d;color:#fff;border-color:#16181d}
+.modal{position:absolute;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+.mbox{background:#fff;color:#16181d;border-radius:18px;padding:22px;width:min(600px,100%);display:flex;flex-direction:column;gap:12px;max-height:100%;overflow:auto}
+.mbox h2{margin:0;font-size:22px;display:flex;gap:8px;align-items:center}
+.opt{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:start;border:2px solid #cfd2d8;border-radius:14px;padding:14px 16px;min-height:64px}
+.opt.sel{border-color:#16181d;background:#f7f7f5}
+.opt .rad{width:22px;height:22px;border-radius:50%;border:2px solid #9aa0a8;flex:none;margin-top:2px}
+.opt.sel .rad{border:7px solid #16181d}
+.opt b{display:flex;gap:8px;align-items:center;font-size:17px;flex-wrap:wrap}
+.opt .sub{display:block}
+.rec{background:#dff2ef;color:#0a5754;border-radius:999px;font-size:12px;padding:2px 10px;font-weight:800}
+.cmp{width:100%;border-collapse:collapse;font-size:15px}
+.cmp td,.cmp th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start}
+.cmp td.n,.cmp th.n{text-align:end;font-variant-numeric:tabular-nums}
+.red{color:var(--red);font-weight:700}
+/* under development + toast */
+#ud{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+#ud.show{display:flex}
+#ud div{background:#fff;color:#16181d;border-radius:18px;padding:24px;max-width:340px;text-align:center;display:flex;flex-direction:column;gap:10px}
+#ud h3{margin:0;font-size:21px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#16181d;color:#fff;padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;transition:opacity .3s;z-index:60;pointer-events:none;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+/* demo view */
+#stage.dm{justify-content:center;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.dcol{display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+.dlab{font-size:13px;font-weight:700;color:var(--mut);margin:0 0 4px 4px;text-transform:uppercase;letter-spacing:.04em}
+#stage.dm .phone{width:390px;height:780px;min-height:0}
+#stage.dm .tablet{width:980px;height:612px;aspect-ratio:auto;max-height:none}
+#stage.dm .desk{width:1200px;height:700px;min-height:0}
+.scn{width:300px;background:light-dark(#fff,#202226);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.scn h3{margin:0;font-size:16px}
+.scn ol{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:6px}
+.scn li{color:var(--mut)}.scn li.d{color:var(--ink);text-decoration:line-through;opacity:.6}.scn li.c{color:var(--ink);font-weight:700}
+.scn .nb{background:var(--cob);color:#fff;border-radius:12px;min-height:46px;font-weight:800;font-size:16px}
+.scn .nb[disabled]{opacity:.5}
+.log{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.log div{border-inline-start:3px solid var(--cob);padding:2px 8px;font-size:13px}
+.log em{font-style:normal;font-weight:700}
+/* observer */
+#obs{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:light-dark(#fff,#202226);color:var(--ink);box-shadow:-10px 0 40px #0003;z-index:40;overflow:auto;padding:16px;display:none;font-size:14px}
+#obs.show{display:block}
+#obs h3{margin:6px 0 8px;font-size:16px}
+#obs input,#obs textarea{font:inherit;font-size:16px;padding:6px 8px;border:1px solid #bbb;border-radius:8px;width:100%;background:transparent;color:inherit}
+.tk{border:1px solid light-dark(#ddd,#3a3c41);border-radius:12px;padding:10px;margin-bottom:10px}
+.tk p{margin:4px 0 8px;color:light-dark(#444,#c5c7cc)}
+.tk .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tk .r button{padding:6px 12px;border-radius:8px;background:light-dark(#e8e8e5,#33363b);min-height:36px}
+.tk .clk{font-variant-numeric:tabular-nums;font-weight:800;font-size:18px;margin-inline-start:auto}
+#obs table{width:100%;border-collapse:collapse;font-size:12px}
+#obs td,#obs th{border-bottom:1px solid light-dark(#ddd,#3a3c41);padding:4px;text-align:start}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* v3.1 additions: clock, maps, pre-trip */
+.clk{display:flex;align-items:center;gap:6px;background:light-dark(#d6d5d0,#2a2c30);border-radius:10px;padding:3px 4px 3px 10px}
+.clk .tm{font-weight:800;font-variant-numeric:tabular-nums;font-size:16px;min-width:46px}
+.clk button{padding:5px 10px;border-radius:8px;min-height:32px;font-weight:600}
+.clk button[aria-pressed=true]{background:light-dark(#fff,#44474d);font-weight:800}
+.mapw{border-radius:18px;overflow:hidden;position:relative;background:#cfe3ef}
+.mapw svg{display:block;width:100%;height:100%}
+.mapw.dk{background:#0f2533}
+.pre{height:100%;display:grid;grid-template-columns:1.05fr 1fr;grid-template-rows:1fr auto;gap:16px 22px;padding:20px 24px}
+.pre .l{display:flex;flex-direction:column;gap:10px;min-height:0}
+.pre .hi{color:#aab0ba;font-size:18px;font-weight:600}
+.pre h2{margin:0;font-size:46px;line-height:1.02;font-weight:900}
+.pre .pl{color:#aab0ba;font-size:17px}
+.pre .dep{font-size:28px;font-weight:800;display:flex;gap:10px;align-items:center}
+.pre .dep small{font-size:18px;color:#7ee0c9;font-weight:700}
+.pre ol{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.pre li{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;font-size:19px;padding:6px 0;border-bottom:1px solid #22272e}
+.pre li .tt{color:#aab0ba;font-variant-numeric:tabular-nums;font-weight:700}
+.pre li b{font-weight:800}
+.pre li .n{color:#aab0ba;font-weight:700}
+.pre .mapw{height:100%;min-height:0}
+.pre .ckbar{grid-column:1/-1}
+.ck .hd .eta2{color:#fff;font-weight:700}
+.stopcard .lbl .in{color:#7ee0c9}
+.hchip.w{background:#ffd166}
+.banner.y{background:#fff4d6;color:#7a5200}
+.eta .at{font-size:15px;color:var(--mut);font-weight:600;margin-top:4px}
+.mapcard{height:240px}
+
+/* coordinator v3.1 */
+.desk{height:min(760px,calc(100dvh - 70px))}
+.ch .sub{font-variant-numeric:tabular-nums}
+.cwrap{flex:1;display:grid;grid-template-columns:176px 1fr;min-height:0}
+.cnav{background:#fff;border-inline-end:1px solid var(--line);padding:12px 10px;display:flex;flex-direction:column;gap:4px}
+.cnav button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-weight:600;color:var(--mut);min-height:44px;text-align:start;position:relative}
+.cnav button[aria-current=page]{background:#16181d;color:#fff}
+.cnav .dotr{position:absolute;right:10px;top:50%;width:9px;height:9px;margin-top:-4px;border-radius:50%;background:var(--red)}
+.cview{padding:16px 20px;display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.kpi{background:#fff;border-radius:14px;padding:10px 14px;display:flex;flex-direction:column}
+.kpi b{font-size:28px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi span{font-size:13px;color:var(--mut)}.kpi em{font-style:normal;font-size:12px;color:var(--teal);font-weight:700}
+.lv{display:grid;grid-template-columns:1fr 310px;gap:14px;flex:1;min-height:420px}
+.cmap{min-height:420px}
+.lvside{display:flex;flex-direction:column;gap:12px;overflow:auto}
+.lrow{display:grid;grid-template-columns:12px 1fr auto;gap:10px;align-items:center;text-align:start;padding:8px 4px;border-bottom:1px solid var(--line);min-height:48px}
+.lrow i,.llist i,.ldh i,.hdet h3 i,.hlist i,.ld{display:inline-block;width:12px;height:12px;border-radius:50%}
+.lrow b{display:block}.lrow .occ{font-weight:800;font-variant-numeric:tabular-nums}
+.nc.i{border-color:var(--line);background:#fafaf8}.nc.i .h{font-weight:600}
+.lsplit{display:grid;grid-template-columns:220px 1fr;gap:14px;flex:1}
+.llist{display:flex;flex-direction:column;gap:8px}
+.llist button{display:grid;grid-template-columns:12px 1fr;gap:2px 10px;align-items:center;text-align:start;background:#fff;border-radius:12px;padding:10px 12px;border:2px solid transparent}
+.llist button .sub{grid-column:2;font-size:13px}
+.llist button[aria-current=true]{border-color:#16181d}
+.ldet{background:#fff;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.ldh{display:flex;justify-content:space-between;align-items:center;gap:10px}.ldh h2{margin:0;font-size:22px;display:flex;gap:10px;align-items:center}
+.lgrid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;flex:1}
+.lmap{aspect-ratio:1.15;align-self:start;background:#eef0ea}
+.meta2{display:flex;flex-direction:column;gap:8px;margin-top:14px;color:#444}.meta2 span{display:flex;gap:8px;align-items:center}
+.phd{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}.phd h2{margin:0;font-size:22px}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1}
+.pgrid .lines{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
+.pmap{min-height:380px}
+.ld{margin-inline-end:6px;vertical-align:-1px}
+.hgrid{display:grid;grid-template-columns:360px 1fr;gap:14px;flex:1}
+.hlist{background:#fff;border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;align-self:start}
+.hhead,.hlist button{display:grid;grid-template-columns:12px 64px 70px 52px 40px;gap:10px;align-items:center}
+.hhead{font-size:12px;color:var(--mut);padding:4px 6px}
+.hlist button{padding:10px 6px;border-radius:10px;text-align:start;border:2px solid transparent;font-variant-numeric:tabular-nums}
+.hlist button[aria-current=true]{border-color:#16181d}
+.spk2{width:60px;height:20px}
+.hdet{background:#fff;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.hdet h3{margin:0;font-size:18px;display:flex;gap:8px;align-items:center}
+.hchart{position:relative;height:220px;display:grid;grid-template-columns:repeat(6,1fr);gap:12px;align-items:end;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.hb{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.hb i{width:70%;border-radius:6px 6px 0 0}
+.hb .hv{font-weight:800;font-size:14px;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.hb .hl{position:absolute;bottom:-22px;font-size:12px;color:var(--mut);white-space:nowrap}
+.hchart .cap{position:absolute;left:0;right:0;border-top:2px dashed #9aa0a8;margin-bottom:22px}
+.hchart .cap span{position:absolute;left:0;top:-9px;background:#fff;padding:0 6px 0 0;font-size:12px;color:var(--mut);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tiles div{background:var(--soft);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}
+.tiles b{font-size:24px;font-weight:900}.tiles span{font-size:13px;color:var(--mut)}
+.ins{display:flex;gap:12px;align-items:center;background:#fff6f4;border:1px solid #f3b4a6;border-radius:14px;padding:12px 14px;color:#7d2412}
+.ins div{flex:1;display:flex;flex-direction:column;gap:2px}.ins span{font-size:14px}
+.capk{display:flex;align-items:center;gap:8px;margin-top:-8px}.capk i{width:26px;border-top:2px dashed #9aa0a8}
+
+.lstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.lcard{background:#fff;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;text-align:start;border:2px solid transparent}
+.lcard:hover{border-color:#cfd2d8}
+.lcard .lt{display:flex;align-items:center;gap:8px}.lcard .lt i{width:12px;height:12px;border-radius:50%}
+.lchip{margin-inline-start:auto;border-radius:999px;font-size:12px;font-weight:800;padding:2px 9px;white-space:nowrap}
+.lchip{display:inline-flex;align-items:center;gap:4px}.lchip.g{background:#f1f2f4;color:#3a3f47}.lchip.g::before{content:'✓'}.lchip.t{background:transparent;color:#6b7079;border:1px solid #d5d8de}.lchip.n{background:transparent;color:#6b7079;border:1px solid #d5d8de}.lchip.y{background:#16181d;color:#fff}.lchip.y::before{content:'⏱'}.lchip.r{background:var(--red);color:#fff}
+.lcard .ls{font-size:14px;color:#444;font-variant-numeric:tabular-nums}
+.lcard .lo{display:flex;align-items:center;gap:8px}.lcard .mb{flex:1;height:8px;border-radius:4px;background:#eceef1;overflow:hidden}.lcard .mb i{display:block;height:100%}
+.lcard .lo b{font-size:14px;font-variant-numeric:tabular-nums}
+.lv{grid-template-columns:1fr 330px}
+.nside{overflow:auto;max-height:100%}
+.nc.y{border-color:#f5d08a;background:#fffaeb}
+.tiles{grid-template-columns:repeat(4,1fr)}
+.dbar{flex:1;min-height:84px;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:30px;font-weight:900;background:#1d2229;color:#cfd4dc;border:3px solid #2a3038;text-align:center;padding:6px 12px}
+.dbar small{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:600;color:#8d939d}.dbar small svg{width:16px;height:16px}
+.dbar.g{background:#0f3b22;border-color:#22a355;color:#fff}.dbar.r{background:#3a1210;border-color:var(--red);color:#fff}.dbar.y{background:#3d2e05;border-color:#ffd166;color:#ffd166}
+.ride ol{list-style:none;margin:6px 0 10px;padding:0;display:flex;flex-direction:column;gap:6px}
+.ride li{display:flex;gap:12px;font-weight:700;font-size:17px}.ride li .tt{color:var(--mut);font-variant-numeric:tabular-nums;width:48px}
+.ride b{display:block;font-size:18px;margin:4px 0}
+
+/* scenarios */
+#stage.dm{padding-top:4px}
+.cap{flex:0 0 100%;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:light-dark(#16181d,#eceae6);color:light-dark(#fff,#16181d);border-radius:14px;padding:12px 18px;font-size:20px;max-width:1700px}
+.cap .sct{font-size:14px;font-weight:700;opacity:.7}.cap b{flex:1;min-width:300px}
+.cap .who{font-size:14px;font-weight:800;border-radius:999px;padding:4px 12px;background:#e5482d;color:#fff}.cap .who.d{background:#2f5fe8}.cap .who.c{background:#0f7470}
+#stage.dm .dcol>div{border-radius:18px;transition:box-shadow .3s,opacity .3s;padding:4px}
+#stage.dm .dcol>div.focus{box-shadow:0 0 0 4px #ffd166}
+.sctabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.sctabs button{display:flex;flex-direction:column;align-items:flex-start;gap:0;padding:6px 8px;border-radius:10px;background:light-dark(#eeede9,#2a2c30);text-align:start;min-height:48px}
+.sctabs button b{font-size:16px}.sctabs button span{font-size:12px;line-height:1.2}
+.sctabs button[aria-pressed=true]{background:var(--cob);color:#fff}
+.scn ol li button{text-align:start;padding:2px 0;color:inherit;font:inherit}
+.scc{display:flex;gap:8px;align-items:center}.scc .nb{flex:1}.scc .fbtn{display:flex;gap:6px;align-items:center}
+.scc .fbtn[disabled]{opacity:.4}
+/* rider lock screen and detail screens */
+.lock{flex:1;display:flex;flex-direction:column;align-items:center;padding:56px 16px 24px;gap:6px;background:linear-gradient(165deg,#1d3557,#0f7470 70%,#1a2b3c);color:#fff}
+.ldt{font-size:17px;font-weight:600;opacity:.85}.lclk{font-size:76px;font-weight:800;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
+.lns{width:100%;display:flex;flex-direction:column;gap:10px;margin-top:28px}
+.lnc{width:100%;text-align:start;background:#ffffffe6;color:#16181d;border-radius:20px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;animation:slide .5s cubic-bezier(.2,.8,.2,1)}
+.lnc .app{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#6b7079;text-transform:uppercase;letter-spacing:.03em}.lnc .app svg{width:16px;height:16px}.lnc .app em{margin-inline-start:auto;font-style:normal;text-transform:none}
+.lnc b{font-size:16px}.lnc span{font-size:14px}
+.lhint{margin-top:auto;font-size:13px;opacity:.7}
+.chg{display:flex;flex-direction:column;gap:10px}.chg .cr{display:flex;flex-direction:column;border-inline-start:4px solid #c4c8cf;padding-inline-start:10px}.chg .cr.t{border-color:var(--teal)}.chg .cr.o{border-color:#c4c8cf;opacity:.7}.chg .cr.o b{text-decoration:line-through}
+.chg b{font-size:18px}
+/* driver */
+.ib.sos{color:#ff8a80}
+.emg{position:absolute;inset:auto 24px 120px 24px;background:#b42318;color:#fff;border-radius:18px;padding:16px 20px;display:flex;flex-direction:column;gap:4px;z-index:3;animation:slide .4s}
+.emg b{font-size:34px;font-weight:900}.emg span{font-size:20px;font-weight:700}
+.sosq .mid{align-items:center;text-align:center}.sosq h2{margin:0;font-size:44px;color:#fff}.sosq .mid span{font-size:20px;color:#cfd4dc}
+.go.r{background:#3a1210;border-color:var(--red)}.go.r .fill{background:var(--red)}
+.dly{color:#ffd166}
+.dep.dim{color:#aab0ba}
+/* coordinator */
+.seg.pm{align-self:flex-start;background:#e6e6e2}
+.pgrid.np{grid-template-columns:1.25fr 1fr}
+.npside{display:flex;flex-direction:column;gap:12px}
+.npe{background:#fff;border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}.npe b{font-size:20px}.npe svg{width:30px;height:30px;color:var(--teal)}
+.tiles.t4{grid-template-columns:repeat(4,1fr)}.tiles.t4 div{background:#fff}
+table.np{background:#fff;border-radius:12px;overflow:hidden}table.np tr.ov td{background:#fff6f4}
+.nc .act.g{background:#0f7470}
+.emgc{animation:pulse 1.4s infinite}@keyframes pulse{50%{box-shadow:0 0 0 4px #d92d2033}}
+.mbox.wide{width:min(760px,100%)}
+.ba{display:grid;grid-template-columns:1fr 1fr;gap:10px}.ba figure{margin:0;display:flex;flex-direction:column;gap:4px}.ba figcaption{font-size:13px;font-weight:700;color:var(--mut)}.ba .mapw{height:170px;background:#eef0ea}
+.scn ol li button{display:inline;padding:0}
+.scn ol{gap:8px}
+#stage.fx{padding:8px 12px 16px}
+#stage.fx .tablet{width:980px;height:612px;aspect-ratio:auto;max-height:none}
+#stage.fx .desk{width:1200px;height:760px}
+.dsp{flex:1}
+.ba .mapw{height:200px}
+.rollbig{max-width:640px}.rollbig .nc{background:#fff}
+.sctabs{grid-template-columns:repeat(4,1fr)}
+.stl{display:flex;flex-direction:column;gap:8px}.stl .opt[disabled]{opacity:.45}.otq{display:flex;flex-direction:column;gap:8px}
+
+.ckmid{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;min-height:0}
+.ckmid .stopcard{min-width:0}
+.ckmid .stopcard .nm{font-size:58px}
+.ckmid .stopcard .meta{font-size:28px}
+.ckmid .fullbox{font-size:34px}
+.dmap{height:100%;min-height:0;border:2px solid #22272e}
+.nc.y{border-color:#d5d8de;background:#fff;border-inline-start:4px solid #16181d}
+.nc.g{border-color:#d5d8de;background:#fff}
+
+</style>
+</head>
+<body>
+<header id="fac">
+  <b>ServisSync<small>v3</small></b>
+  <div class="seg" id="roles"></div>
+  <div class="seg" id="langs"></div>
+  <div class="clk" id="clkBox"></div>
+  <span class="sp"></span>
+  <button class="fbtn" id="obsBtn">Gözlemci</button>
+  <button class="fbtn" id="resetBtn">Sıfırla</button>
+</header>
+<main id="stage"></main>
+<div id="ud" role="dialog" aria-modal="true"><div><h3 id="udT"></h3><span id="udS"></span><button class="pbtn" id="udOk"></button></div></div>
+<div id="toast" role="status"></div>
+<aside id="obs" aria-label="Gözlemci paneli"></aside>
+<script>
+{
+/* ---------- icons ---------- */
+const ic={
+bus:'<path d="M5 17h14V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z"/><path d="M5 11h14M8 17v2M16 17v2"/><circle cx="8" cy="14" r=".6"/><circle cx="16" cy="14" r=".6"/>',
+home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+back:'<path d="M15 5l-7 7 7 7"/>',chev:'<path d="M9 5l7 7-7 7"/>',check:'<path d="M4 12l5 5L20 6"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+person:'<circle cx="12" cy="7" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',nop:'<circle cx="12" cy="7" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7M3 3l18 18"/>',
+warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',spk:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>',
+menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',sos:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17v.5"/>',
+play:'<path d="M7 5l12 7-12 7z"/>',pause:'<path d="M8 5v14M16 5v14"/>',skip:'<path d="M5 5l9 7-9 7zM18 5v14"/>',
+list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-6 7-6s7 2.5 7 6M16 4.5a3.5 3.5 0 0 1 0 7M22 20c0-2.6-1.6-4.7-4-5.6"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',up:'<path d="M7 17L17 7M9 7h8v8"/>',
+map:'<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'};
+const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ic[n]}</svg>`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- geography: Istanbul, Anatolian side (lon, lat) ---------- */
+const PRJ=([lo,la])=>[(lo-29)/.42*1000,(41.05-la)/.22*694];
+const P2=p=>PRJ(p).map(v=>v.toFixed(1)).join(',');
+const COAST=[[28.900,41.200],[29.008,41.200],[29.010,41.050],[29.010,41.050],[29.012,41.030],[29.020,41.012],[29.018,40.996],[29.025,40.982],[29.040,40.972],[29.060,40.963],[29.085,40.955],[29.100,40.948],[29.120,40.930],[29.140,40.912],[29.165,40.895],[29.190,40.884],[29.215,40.876],[29.240,40.868],[29.265,40.856],[29.285,40.842],[29.300,40.826],[29.315,40.815],[29.330,40.818],[29.350,40.828],[29.380,40.835],[29.420,40.838],[29.600,40.840],[29.600,40.600],[28.900,40.600]];
+const ISLANDS=[[29.120,40.860,.018,.010],[29.093,40.876,.011,.006],[29.072,40.885,.008,.005],[29.055,40.892,.006,.004]];
+const ROADS={'E-5':[[29.020,41.000],[29.060,40.985],[29.100,40.968],[29.135,40.940],[29.175,40.910],[29.210,40.895],[29.250,40.886],[29.300,40.866],[29.360,40.866],[29.420,40.860]],
+'TEM':[[29.030,41.040],[29.090,41.032],[29.130,41.016],[29.190,40.992],[29.250,40.962],[29.290,40.936],[29.330,40.910],[29.380,40.896],[29.420,40.886]]};
+const PLACES=[['Kadıköy',29.040,40.995],['Ataşehir',29.120,41.003],['Ümraniye',29.125,41.035],['Maltepe',29.135,40.945],['Kartal',29.200,40.905],['Pendik',29.255,40.900],['Sultanbeyli',29.265,40.975],['Tuzla',29.300,40.840],['Sabiha Gökçen',29.309,40.905]];
+const FACT=[29.385,40.885];
+/* Line 3 (the line every role follows) */
+const ST=[
+ {tr:'Maltepe Sahil',en:'Maltepe Coast',ll:[29.128,40.926],at:'07:05'},
+ {tr:'Kartal Meydan',en:'Kartal Square',ll:[29.187,40.892],at:'07:14'},
+ {tr:'Pendik Marmaray',en:'Pendik Marmaray',ll:[29.233,40.878],at:'07:21'},
+ {tr:'Tuzla OSB',en:'Tuzla OSB',ll:FACT,at:'07:38'}];
+const GARAGE=[29.103,40.944];
+const SEG=[300,480,360,960];
+const SEGP=[[GARAGE,[29.115,40.936],ST[0].ll],[ST[0].ll,[29.15,40.915],[29.17,40.902],ST[1].ll],[ST[1].ll,[29.21,40.887],ST[2].ll],[ST[2].ll,[29.26,40.882],[29.30,40.866],[29.34,40.868],FACT]];
+const LINES={
+'1':{c:'#2563eb',stops:[['Üsküdar',[29.015,41.025]],['Ümraniye',[29.120,41.020]],['Sancaktepe',[29.230,41.000]],['Kurtköy',[29.290,40.925]]],tail:[[29.330,40.905],FACT]},
+'2':{c:'#9333ea',stops:[['Kadıköy',[29.027,40.990]],['Göztepe',[29.060,40.977]],['Bostancı',[29.095,40.953]],['Cevizli',[29.155,40.912]]],tail:[[29.210,40.893],[29.250,40.884],[29.300,40.864],[29.340,40.866],FACT]},
+'3':{c:'#0d9488',stops:ST.slice(0,3).map(s=>[s.tr,s.ll]),path:[].concat(SEGP[1],SEGP[2].slice(1),SEGP[3].slice(1))},
+'4':{c:'#d97706',stops:[['Ataşehir',[29.117,40.992]],['Kayışdağı',[29.155,40.975]],['Samandıra',[29.225,40.965]]],tail:[[29.290,40.935],[29.340,40.905],FACT]}};
+for(const k in LINES){const L=LINES[k];if(!L.path)L.path=L.stops.map(s=>s[1]).concat(L.tail)}
+Object.assign(LINES['1'],{plate:'34 TZL 301',drv:'Hakan Öz',cap:18,times:['07:05','07:13','07:21','07:28'],cnt:[4,5,4,3],arr:'07:35'});
+Object.assign(LINES['2'],{plate:'34 TZL 305',drv:'Serkan Demir',cap:16,times:['07:04','07:09','07:15','07:24'],cnt:[4,3,4,3],arr:'07:33'});
+Object.assign(LINES['3'],{plate:'34 TZL 316',drv:'Murat Aksoy',cap:16,times:['07:05','07:14','07:21'],cnt:[13,3,4],arr:'07:38'});
+Object.assign(LINES['4'],{plate:'34 TZL 322',drv:'Kemal Yıldız',cap:16,times:['07:06','07:14','07:22'],cnt:[5,4,3],arr:'07:31'});
+/* sample history: morning occupancy % by week, last 6 weeks */
+const HIST={'1':{occ:[88,90,87,91,89,89],ot:97,no:6,hold:3,dl:'1,1'},'2':{occ:[96,101,104,108,112,117],ot:84,no:4,hold:7,dl:'4,6'},'3':{occ:[82,85,88,90,92,94],ot:95,no:5,hold:4,dl:'1,4'},'4':{occ:[70,72,75,78,80,81],ot:98,no:8,hold:1,dl:'0,7'}};
+
+/* ---------- strings ---------- */
+const T={tr:{
+scn:{H:'Durak değişikliği',I:'Mesaiye kalma',G:'Taksi',A:'Hat planlama',B:'Normal sabah',C:'Sorunlu gün',D:'Rota değişikliği',E:'Geçmiş',F:'Yolcu yoklaması'},
+scd:{H:'Yolcu yalnızca bugün için başka duraktan biner; şoförün sayıları kendiliğinden değişir.',I:'Mesai uzayınca yolcu bir sonraki servise otomatik taşınır; servis yoksa taksi hakkı tanınır.',G:'Durakta araca sığmayacak 1–2 kişi varsa sistem bunu önceden görür ve onları kendiliğinden taksiye yönlendirir; fiş karşılığı şirket öder. Kimse bir karar vermez.',A:'Yeni dönem: sistem çalışan adreslerinden hat önerir, koordinatör düzeltir ve yayınlar.',B:'Bir sabah baştan sona: yolcu, şoför ve koordinatör aynı saati ve aynı aracı paylaşır.',C:'Trafik gecikmesi, son dakika iptali ve acil durum: sistem her birini ilgili herkese iletir.',D:'Akşam listesi taşıyor: düzeltmenin rotaya etkisi haritada görünür, etkilenen yolcu haber alır.',E:'Son 6 haftanın verisi bir sorunu gösterir; sistem kalıcı çözüm önerir.',F:'Kart okunmazsa, servis kalkarken durakta olan iş telefonuna “Bindin mi?” sorusu gelir; koordinatör tek tek kişilerle uğraşmaz.'},
+scs:{H:['06:50 · Elif bu gece annesinde kaldı; bugün Pendik’ten binecek','Elif “Durağın · Değiştir”e dokunur','Pendik Marmaray’ı seçer, “Sadece bugün” olarak kaydeder','Şoförün gün başı ekranında Kartal 2, Pendik 3 kişi olur; koordinatörün işi yok','Servis Pendik’e varır; Elif biner','Yarın Elif yine Kartal’dan binecek; ayar sadece bugün içindi'],I:['16:40 · Elif’in akşam servisi 17:10’da; iş uzadı','Elif “Mesaiye kalıyorum”a dokunur','“Yaklaşık 1 saat” der: sistem onu 18:15 servisine kendiliğinden taşır','Koordinatöre bir şey düşmez; 17:10 seferinin listesi kendiliğinden 14 yolcuya iner','Daha uzun kalırsa: o saatte servis yok, taksi hakkı otomatik tanınır'],G:['07:05 · Maltepe Sahil’de bugün 15 kişi bindi; araçta 1 koltuk kaldı','Servis Maltepe’den kalkar: Kartal’da 2 kişinin sığmayacağını görüp sistem onları kendiliğinden taksiye yönlendirir','Elif’in telefonuna mesaj: “Taksiyle gel; fişini İK’ya teslim edersen şirket öder”','Kartal’da şoför yalnızca 1 kişiyi alır; ekranında “2 kişi taksiyle” yazar','Elif taksiyi uygulamadan çağırır; ana ekranında fişini saklaması hatırlatılır'],A:['Ocak dönemi için 61 çalışan, 08:00 vardiyası; koordinatör hatları sıfırdan planlıyor','Çalışan adresleri içe aktarılır ve haritaya düşer','Sistem 4 hat önerir: süreler, doluluk, araç sayısı','Hat 2 taşıyor; koordinatör Bostancı durağını tek tıkla Hat 4’e taşır','Plan yayınlanır; yolculara ve şoförlere bildirim gider','Elif bildirime dokunur: yeni hattı ve durağı haritada görür','Şoför Murat da yeni güzergâhını tabletinde görür'],
+B:['06:58 · herkes gün başı ekranını görür','Elif “Geliyorum” der; şoförün sayısı güncellenir','Elif 1 dk bekleme ister; şoförün ekranına düşer, onay geri gelir','Şoför park hâlindeyken “Sefere başla”ya basar','Maltepe Sahil: varış konumdan algılanır, 13 kişi biner','Kartal Meydan: servis Elif’i 1 dk bekler','Elif yetişir ve biner','Servis kalkar; araç doldu, sistem Pendik için en yakın yedek aracı kendiliğinden atar','Pendik dolu: ekran ve ses “Durma, devam et” der','Servis 07:38’de fabrikada; Elif vardiyadan 22 dk önce'],
+C:['07:08 · Hat 3 Maltepe’den çıktı, Kartal’a gidiyor','E-5’te kaza: 6 dk gecikme yolcuya, şoföre ve koordinatöre iletilir','Kartal’da bir yolcu son dakika “Bugün binmiyorum” der','Kartal’da 2 kişi biner; bir koltuk boş kalır','Pendik: 1 kişi biner, 3 kişi için yedek araç kendiliğinden atanır','Yolda bir sorun: şoför “Acil”e basılı tutar, araç durur','Koordinatör şoförle konuşur, sorunu çözüldü olarak kapatır','Servis yoluna devam eder ve fabrikaya varır'],
+D:['15:20 · Akşam listesi yayından önce kontrol ediliyor','Hat 2 kapasiteyi aşıyor; liste kilitlenir, önce ve sonra haritası açılır','Seçenek 1: minibüs eklemek yeni bir Hat 2B açar','Seçenek 2 (önerilen): Bostancı Hat 4’e geçer, ek araç gerekmez','Koordinatör uygular ve yayınlar; rotalar haritada değişir','Bostancı’daki yolcunun telefonuna bildirim düşer','Yolcu dokunur: yeni hattını ve kalkış saatini görür'],
+E:['Geçmiş: son 6 haftada her hattın doluluğu ve dakikliği','Hat 2 seçilir: doluluk haftadan haftaya artıyor','Sistem uyarır: dört haftadır %100’ün üzerinde, gecikmeler de yüksek','“Kalıcı çözümü planla” doğrudan düzeltme ekranına götürür (devamı D senaryosunda)'],
+F:['07:12 · Servis Kartal Meydan’a yaklaşıyor; Elif’in kartı bugün okuyucuda okunmayacak','Servis durakta; biniş sürüyor, Elif’in kartı okunmadı','Servis kalkarken Elif’in iş telefonu durakta görünüyor: “Bindin mi?” sorusu kendiliğinden gelir','Elif “Evet” der; telefon cevabı doğrulama sayılır','Koordinatöre bildirim düşmez; Yoklama sekmesinde yalnızca hat bazında özet görür']},
+scPrev:'Önceki',scAuto:'Otomatik oynat',scStop:'Durdur',back:'Geri',gotIt:'Anladım',
+lockDate:'10 Aralık Perşembe',lockTap:'Açmak için bildirime dokun',
+nPlanA:'Yeni servis planın hazır',nPlanAS:'Ocak’tan itibaren Hat 3 · Kartal Meydan · 07:14',chgAS:'Ocak dönemi · 08:00 vardiyası',chgMorning:'Sabah',chgEvening:'Akşam',chgAM:'Hat 3 · Kartal Meydan · 07:14',chgAE:'Hat 3 · Tuzla OSB · 16:15',
+nChgD:'Akşam servisin değişti',nChgDS:'Bugün 16:25 · Hat 4 · Bostancı',chgDS:'Bugün akşam vardiyası · Bostancı durağı',chgOld:'Eski',chgNew:'Yeni',chgDOld:'Hat 2 · Bostancı 16:20',chgDNew:'Hat 4 · Bostancı 16:25',chgDNewA:'Hat 2B (minibüs) · Bostancı 16:22',
+rcQ:'Servis kalkıyor · bindin mi?',rcS:'Kartın okunmadı; telefonun Kartal Meydan’da görünüyor',nRcS:'Kartın okunamadı · tek dokunuşla cevapla',rcYesB:'Evet, bindim',rcNoB:'Hayır',rcYes:'Kaydedildi: servise bindin',rcNo:'Kaydedildi: bugün binmedin',rcThanks:'Yoklamaya işlendi; başka bir şey yapmana gerek yok.',
+dHi2:'İyi günler, Murat',idleT:'Bugün başka sefer yok',idleS:'Sonraki sefer: Pazartesi 07:00',idleNewT:'Yeni güzergâhın hazır',idleNewS:'Ocak’tan itibaren Hat 3 · 07:00',idleBar:'Sefer başlamadı',eveT:'Akşam seferi · Hat 3 · 16:15',eveS:'Liste bekleniyor (15:30)',eveSPub:'Liste yayınlandı · senin hattında değişiklik yok',
+pmEve:'Akşam listesi',pmNew:'Yeni dönem planı',npT:'Yeni dönem planı · Ocak',npS:'08:00 vardiyası · 61 çalışan · Tuzla OSB',npImport:'Çalışan adreslerini içe aktar',npSuggest:'Hat öner',npPublish:'Planı yayınla',
+np0:'Henüz adres yok',np0S:'İK listesinden çalışan adresleri ve vardiyalar alınır.',np1:'61 adres · 9 semt',np1S:'Sistem adresleri yürüme mesafesindeki duraklara kümeler ve 16–18 koltuklu araçlara böler.',
+npVeh:'Araç',npAvg:'Ort. yolculuk',npMax:'En uzun yolculuk',npOcc:'Ort. doluluk',npStops:'Durak',npRiders:'Yolcu / koltuk',npDur:'Süre',
+npOver:'Hat 2 araca sığmıyor (17/16)',npOverS:'Bostancı’daki 4 kişi Hat 4’e geçerse iki hat da sığar; yolculuk süresi 3 dk uzar.',npMove:'Bostancı’yı Hat 4’e taşı',npMoved:'Bostancı Hat 4’e taşındı · tüm hatlar kapasitede',npPub:'Plan yayınlandı · 61 yolcu ve 4 şoför bildirim aldı',
+emgT:'ACİL DURUM BİLDİRİLDİ',emgS:'Araç durdu · koordinatör seni arıyor',sosQ:'Acil durum bildirilsin mi?',sosQS:'Koordinatör hemen aranır, yolculara bilgi verilir.',sosGo:'Acil durumu bildir',
+emgC:'ACİL · Hat 3 · 34 TZL 316',emgCS:'Pendik–Tuzla arası, E-5 · araç durdu · serviste 13 yolcu',emgCall:'Şoförü ara',emgDone:'Çözüldü · devam',emgOk:'Hat 3 acil durum kapandı',emgOkS:n=>`${n} dk sürdü · yolculara bilgi verildi`,calling:'Murat Aksoy aranıyor…',
+nEmg:'Servis kısa süreliğine durdu',nEmgS:'Servis kısa süreliğine durdu · koordinatör ilgileniyor',nEmgOk:'Servis yola devam ediyor',nEmgOkS:'Yaklaşık 4 dk gecikme',
+nDelay2:'Servis 6 dk gecikmeli',nDelay2S:'E-5’te kaza',dDelay:n=>`E-5’te kaza · +${n} dk`,dl3:n=>`Hat 3 · ${n} dk gecikmeli`,dl3S:'E-5’te kaza · yolculara otomatik bildirildi',
+fOff2:'Can Öztürk · Hat 3 · bugün binmiyor (son dakika)',
+rfT:n=>`Sabah seferleri · ${n} yolcu doğrulanamadı`,rfS:'Kart okunmadı veya telefon kapalı',rfDone:'Sabah yoklaması tamamlandı ✓',rfAsk:'telefona soruldu…',rfApp:'telefondan onayladı ✓',rfAskB:'',rfMan:n=>`${n} yolcu elle onay bekliyor`,rfAsking:'Kartı okunmayanlara soruldu',rfS2:'Kart okunmazsa, servis kalkarken durakta olan iş telefonuna otomatik sorulur; cevap doğrulama sayılır',rfTot:'Binen',rfByCard:'Kartla',rfByPhone:'Telefonla',rfUnk:'Doğrulanamadı',rfNote:'Doğrulanamayanlar (telefon kapalı ve kart okunmadı) aylık raporda listelenir; anlık müdahale gerekmez.',lgRcNo:'Yolcu binmediğini bildirdi → sayı güncellendi',rfCard:'Kart okunmadı',rfOff:'Kart okunmadı · telefon kapalı',rfNone:'Henüz varan sefer yok',lgAppAuto:'Ali Yılmaz iş telefonundan onayladı',
+lgDelay:'E-5’te kaza: Hat 3 gecikmesi → yolcu, şoför, koordinatör',lgOff2:'Kartal’da bir yolcu iptal etti → şoför sayısı güncellendi',lgEmg:'Şoför acil durum bildirdi → koordinatör, yolcular',lgEmgOk:'Koordinatör acil durumu kapattı → servis devam ediyor',
+lgNp1:'61 çalışan adresi içe aktarıldı',lgNp2:'Sistem 4 hat önerdi',lgNp3:'Bostancı Hat 4’e taşındı',lgNp4:'Plan yayınlandı → yolcular ve şoförler',lgAsk:'Kart okunmadı; servis kalkarken Elif’in telefonuna soruldu',lgRcYes:'Elif iş telefonundan onayladı → liste güncellendi',
+txT:'Servis dolu, taksiyle gel',txS:'Bugün Hat 3’te sana yer kalmadı (Kartal’da son onaylayan sensin). Tuzla OSB’ye taksiyle gel.',txPay:'Ödeme',txPayB:'Fişini İK’ya teslim edersen şirket öder (üst sınır ₺450)',txRoute:'Yol',txRouteB:'Kartal Meydan → Tuzla OSB · yaklaşık ₺380 · 20 dk',txCall:'Taksi çağır',txCalling:'Taksi uygulaması açılıyor…',
+txBan:'Bugün taksiyle geliyorsun · fişini sakla',txCardT:'Bugün',txCardB:'Taksiyle Tuzla OSB’ye · fiş karşılığı şirket öder',txCardS:'Fişin fotoğrafını Bildirimler → Masraf’tan yükleyebilirsin',
+txC:n=>`Hat 3 · Kartal Meydan’da ${n} kişi sığmayacak`,txCS:'Araç 15/16 · durakta 3 kişi bekliyor',txOpt:'Taksiye yönlendir',txOptS:n=>`${n} kişi · fiş karşılığı · tahmini ₺760 · yolculara otomatik mesaj`,txBkS:'34 SY 112 · 14 koltuk · 14 dk · 2 kişi için büyük',
+txDone:n=>`${n} yolcu taksiye yönlendirildi`,txDoneS:'Otomatik · yolculara mesaj gitti · fişler İK’dan ödenecek',lgTxAuto:'Kartal’da 2 kişi sığmayacak → sistem otomatik olarak taksiye yönlendirdi',dTaxi:n=>`${n} kişi taksiyle`,
+lgTx:'Sistem Kartal’da 2 kişinin sığmayacağını önceden gördü → koordinatör',lgTxGo:'Koordinatör taksiye yönlendirdi → yolculara mesaj, şoför ekranı',
+todayOnly:'bugün',stT:'Bugün hangi duraktan bineceksin?',stS:'Hat 3 · sabah servisi',stUsual:'her zamanki durağın',stToday:'Sadece bugün için',stNote:'Yarın her zamanki durağına dönersin. Kalıcı değişiklik isteğin koordinatörün planına gider.',stSave:s=>`${s} olarak kaydet`,
+stN:'Durağın bugün için değişti',stNS:(s,a)=>`${s} · ${a}`,fStop:s=>`Elif Kaya · bugün ${s}’dan binecek`,lgStop:s=>`Elif bugün ${s}’dan binecek → şoförün sayıları güncellendi`,
+bkAuto:p=>`Yedek araç otomatik atandı: ${p} · 6 dk`,bkAutoS:n=>`Pendik Marmaray’da ${n} kişi için · şoföre ve yolculara bildirildi`,lgBkAuto:'Sistem en yakın yedek aracı kendiliğinden atadı → şoför ve yolcular',
+eveHi:'İyi akşamlar, Elif',eveLine:'Hat 3 · akşam servisi',eveLbl:'Servisin Tuzla OSB’den kalkıyor',eveArr:'Kartal Meydan’a varış 17:38',eveLbl2:'Yeni servisin kalkıyor',eveArr2:'Hat 3 · Kartal Meydan’a varış 18:42',eveLbl3:'Bugün eve dönüş',taxiW:'Taksi',eveArr3:'İstediğin saatte · fiş karşılığı',
+otB:'Mesaiye kalıyorum',otQ:'Ne kadar kalacaksın?',ot1:'Yaklaşık 1 saat',ot1S:'18:15 servisine taşınırsın',ot2:'2 saat veya daha fazla',ot2S:'Bu saatlerde servis yok; taksi hakkın olur',otUndo:'Vazgeç, 17:10 servisine bineceğim',
+ot1Ban:'18:15 servisinde yerin ayrıldı',ot1BanS:'Otomatik taşındın · Kartal Meydan’a 18:42’de varış',ot2Ban:'Bugün taksiyle dönebilirsin',
+fOt1:'Elif Kaya · mesai · 18:15 servisine taşındı (otomatik)',fOt2:'Elif Kaya · uzun mesai · taksi hakkı tanındı (otomatik)',lgOt1:'Elif mesaiye kaldı → 18:15 servisine otomatik taşındı',lgOt2:'Elif 2 saat+ kalıyor → servis yok, taksi hakkı otomatik tanındı',
+idleI:'Akşam seferi · Hat 3 · 17:10',idleIS:n=>`${n} yolcu · liste güncel`,
+cLive:'Canlı',cLines:'Hatlar',cPlan:'Planlama',cHist:'Geçmiş',shiftM:'Sabah vardiyası · 08:00',shiftE:'Akşam vardiyası planı',
+kOnRoad:'Hat yolda',kRiders:'Beklenen yolcu',kOff:'Bugün binmiyor',kHold:'Bekleme isteği',kAlert:'Açık uyarı',lineStatus:'Hatlar',
+stPre:'Garajda · kalkış 07:00',stDrive:s=>`Yolda · varış ~${s}`,stDone:s=>`Vardı · ${s}`,
+fOff:'Elif Kaya · Hat 3 · bugün binmiyor',fUndo:'Elif Kaya · Hat 3 · yine geliyor',fHold:'Elif Kaya · Hat 3 · 1 dk bekleme istedi',noNotes:'Şu an yeni bildirim yok.',
+vehicle:'Araç',driverL:'Şoför',colStop:'Durak',colTime:'Saat',colReg:'Kayıtlı',colOff:'Bugün gelmiyor',seatsN:n=>`${n} koltuk`,arrAt:s=>`Fabrikaya varış ${s}`,
+planT:'Akşam vardiyası · 16:00',planS:'Liste 15:30’a kadar yayınlanmalı · şoförlere ve yolculara gider',
+histT:'Son 6 hafta · sabah seferleri',histNote:'Örnek veri',colOcc:'Ort. doluluk',colOnTime:'Zamanında varış',colNo:'Haftalık “binmiyorum”',colHold:'Haftalık bekleme isteği',cap100:'kapasite',wk6:'6 hf. fark',
+wk:['45. hafta','46. hafta','47. hafta','48. hafta','49. hafta','50. hafta'],
+insT:'Hat 2 dört haftadır kapasitenin üzerinde',insS:'Bostancı’dan katılım arttı; akşam listesi de %119 dolu. Durakları yeniden kümelemek ek araç gerektirmiyor.',insBtn:'Kalıcı çözümü planla',
+rider:'Yolcu',driver:'Şoför',coord:'Koordinatör',demo:'Demo (üçü birden)',greet:'Günaydın, Elif',lineSh:'Hat 3 · Sabah vardiyası · 08:00',yourStop:'Durağın',change:'Değiştir',
+etaPre:'Servis durağına',etaPost:'sonra varır',etaAt:s=>`${s}’de durağında`,preDep:'Servis henüz yola çıkmadı · kalkış 07:00',min:'dk',notPassed:'Servis henüz durağını geçmedi',atStopR:'Servis şu an durağında',live:'Canlı takip',
+etaFab:'Fabrikaya varış',onBoard:'Serviste',arrivedFab:'Tuzla OSB’ye vardın · iyi çalışmalar',
+coming:'Geliyorum',comingOn:'✓ Geliyorsun',notToday:'Bugün binmiyorum',hold:'1 dk beklet',holdSub:'günde 1 kez',holdUsed:'bugün kullanıldı',holdOff:'binmiyorsun',holdGone:'servis geçti',
+offBan:'Bugün binmiyorsun',offEdit:'Servis bir önceki duraktan ayrılana kadar fikrini değiştirebilirsin.',offLocked:'Koltuğun bugün başkasına açıldı.',
+onBan:'Geliyorsun · şoför seni bekleyenler arasında görüyor',boardedBan:'Servistesin · iyi yolculuklar',navHome:'Ana sayfa',navNot:'Bildirimler',navSet:'Ayarlar',
+trTitle:'Canlı takip',delay:'Trafik akıcı · E-5 Kartal yönü',alert2:'Gelmeden 2 dk önce titreşimle uyar',upd:'Konum 3 sn’de bir güncellenir',
+undo:'Geri al',ntSent:'Şoföre ve koordinatöre iletildi',undone:'Geri alındı. Hâlâ listedesin.',
+hSend:'Bekleme isteği gönderiliyor…',hAck:'✓ Şoför isteğini gördü',hAckS:'Servis durağına varınca seni 1 dk bekleyecek.',hActive:s=>`Servis durakta · seni bekliyor ${s}`,hBoard:'Yetiştin, servise bindin ✓',hMiss:'Bekleme süresi doldu, servis kalktı.',hCancel:'Bekleme isteğin iptal edildi.',
+hMore:'Daha fazla zamana mı ihtiyacın var?',hMoreBtn:'Bugün binmiyorum de',
+setTitle:'Ayarlar',lang:'Dil',setStop:'Durağımı değiştir',setNot:'Bildirim tercihleri',setAcc:'Hesap',notTitle:'Bildirimler',
+nPlan:'Yarınki servisin hazır',nPlanS:'Hat 3 · Kartal Meydan · 07:14',nOn:'Geliyorsun',nOnS:'Şoför seni bekleyenler arasında görüyor',nOff:'Bugün binmiyorsun',nOffS:'Koltuğun bugün başkasına açıldı',
+nAck:'Şoför bekleme isteğini gördü',nAckS:'Durağında seni 1 dk bekleyecek',nDep:'Servis yola çıktı',nDepS:'Kartal Meydan’a tahmini varış 07:14',nArr:'Servis durağında',nArrS:'Kartal Meydan',
+udT:'Geliştirme aşamasında',udS:'Bu özellik prototipin bu sürümünde desteklenmiyor.',ok:'Tamam',
+dHi:'Günaydın, Murat',plate:'34 TZL 316 · 16 koltuk',tripT:'Hat 3 · Sabah seferi',depAt:'Kalkış 07:00 · Küçükyalı garaj',depIn:m=>`${m} dk sonra`,depNow:'şimdi',expect:n=>`${n} kişi`,arrive:'varış',startTrip:'Sefere başla',
+next:'Sıradaki durak',inMin:n=>`· ${n} dk`,atStop:'Durakta',arrivedQ:'Durağa geldin',waiting:n=>`${n} bekliyor`,notComing:n=>`${n} gelmiyor`,seats:'koltuk',boarded:n=>`${n} bindi`,toBackup:n=>`${n} kişi yedek araca`,
+arrived:'Vardım',go:'Git',cont:'Devam et',press:'Basılı tut',full:'DOLU',fullSub:n=>`${n} kişi yedek araca · koordinatör haberdar`,backupOn:'Yedek araç yolda · 6 dk · otomatik atandı',
+holdReq:'Elif · +1 dk bekleme isteği',holdRun:s=>`Elif bekleniyor · ${s}`,lastStop:'Son durak · fabrika',thenStop:s=>`Sonra: ${s}`,
+tripDone:'Sefer tamamlandı',tripSum:(n,t)=>`${n} yolcu · varış ${t}`,newTrip:'Yeni sefer',menu:'Menü',sound:'Ses',sos:'Acil',helpB:'Yardım',
+h1:'Sıradaki durak',h1s:'Tek büyük kart: durak adı ve bekleyen sayısı',h2:'Koltuk',h2s:'Kırmızıysa araç dolu',h3:'Alttaki şerit ne yapacağını söyler',h3s:'Yeşil “Kalkabilirsin”: devam et · Kırmızı “Durma”: durağı geç',barGps:'Varış konumdan otomatik algılanır',barBoard:'Biniş sürüyor…',barGo:'Biniş tamam · kalkabilirsin',barWait:'Elif’i bekle · otomatik süre',barFull:'Durma · devam et',gpsNote:'GPS · otomatik',
+rideT:'Yolculuğun',rideShift:m=>`Vardiya 08:00 · ${m} dk önce fabrikada olacaksın`,tmrT:'Yarınki servisin',tmrS:'Hat 3 · Kartal Meydan · 07:14',tmrN:'Akşam 21:00’de hatırlatılır',
+lDelay:n=>`+${n} dk`,lOnTime:'Zamanında',lFull:'Dolu',lDepot:'Garajda',lDone:'Vardı',sDep:'Kalkış 07:00',sArr:s=>`Varış ~${s}`,sDone:s=>`Vardı ${s}`,dl2:'Hat 2 · 4 dk gecikmeli',dl2S:'Göztepe’de yoğun trafik · yolculara otomatik bildirildi',colDelay:'Ort. gecikme',minU:'dk',helpOk:'Anladım, başla',
+cTitle:'Koordinasyon paneli',shift:'Akşam vardiyası · 16:00',shift2:'Gece vardiyası · 00:00',tOcc:'Doluluk',tRoll:'Yoklama',tRep:'Raporlar',tImp:'İçe aktar',
+lineN:n=>`Hat ${n}`,rs:(r,s)=>`${r} yolcu / ${s} koltuk`,over:'Kapasite aşıldı',publish:'Listeyi yayınla',update:'Rotaları güncelle',
+lockT:'Liste yayınlanamaz',lockS:(r,s)=>`Hat 2 kapasiteyi aşıyor: ${r} yolcu, ${s} koltuk. Önerilen çözüm seçili; uygulayıp yayınlayabilirsin.`,
+fixA:'Minibüs ekle',fixAs:'+14 koltuk · Bostancı’dan 3 yolcu yeni Hat 2B’ye geçer · ek araç maliyeti',fixB:'Durakları yeniden kümele',fixBs:'Bostancı durağı (3 yolcu) Hat 4’e geçer · ek araç gerekmez',
+rec:'Önerilen',cancel:'İptal',before:'Önce',after:'Sonra',applyPub:'Uygula ve yayınla',
+pubOk:'Liste yayınlandı',pubS:(l,r)=>`${l} hat, ${r} yolcu. Şoförlere ve yolculara gönderildi.`,
+cNot:'Bildirimler',alertFull:'Hat 3 doldu',alertFullS:n=>`Pendik Marmaray’da ${n} kişi bekliyor`,assign:'Yedek araç ata',assigned:p=>`Yedek araç atandı: ${p} · 6 dk`,
+bkT:'Yedek araç ata · Hat 3',bkS:n=>`Pendik Marmaray’da ${n} yolcu bekliyor. En yakın uygun araç seçili.`,bk1:'34 SY 112 · Minibüs',bk1s:'14 koltuk · Kartal’da, 6 dk uzaklıkta',bk2:'34 SY 087 · Midibüs',bk2s:'27 koltuk · Tuzla’da, 15 dk uzaklıkta',bkGo:'Ata ve bildir',
+rollN:'Sabah seferi · Hat 1',rollNS:n=>`${n} yolcu otomatik doğrulanamadı`,rollDone:'Hat 1 yoklaması tamamlandı ✓',
+rollT:'Sabah seferi · Hat 1',rollS:'16 yolcu bindi · 14’ü otomatik girişle',needs:n=>`Onay bekleyen ${n}`,card:'Kart okunmadı',phone:'Telefonu kapalıydı',
+onb:'Bindi',offb:'Binmedi',allOk:'Tüm yolcular doğrulandı ✓',verified:'Doğrulandı',onRoad:'Yolda',noNeed:'Onay gereken yolcu yok.',line:'Hat',newLine:'Hat 2B (minibüs)',
+sayStart:s=>`Sefer başladı. Sıradaki durak ${s}.`,sayNext:(s,w)=>`Sıradaki durak ${s}.`+(w?` ${w} kişi bekliyor.`:''),sayFull:s=>`Sıradaki durak ${s}. Araç dolu. Durma, devam et. Koordinatör haberdar.`,sayDone:'Sefer tamamlandı.',
+lgStart:'Şoför sefere başladı → yolcular ve koordinatör',lgOn:'Yolcu “Geliyorum” dedi → şoför sayısı güncellendi',lgOff:'Yolcu “Bugün binmiyorum” dedi → şoför ve koordinatör',lgUndo:'Yolcu kararını geri aldı → şoför sayısı güncellendi',lgHold:'Yolcu 1 dk bekleme istedi → şoför ekranı',lgAck:'Şoför ekranı isteği gösterdi → yolcuya onay',lgHoldX:'Bekleme isteği iptal → şoför ekranından kalktı',
+lgArr:s=>`Servis ${s} durağına vardı`,lgHoldGo:'Servis durakta, 1 dk bekleme başladı → yolcuya',lgLate:'Elif yetişti ve bindi',lgFull:'Araç doldu → koordinatöre otomatik uyarı',lgBk:'Koordinatör yedek araç atadı → şoför ekranı',lgPass:'Şoför dolu durağı geçti',lgDone:'Servis Tuzla OSB’ye vardı',lgPub:'Koordinatör listeyi düzeltip yayınladı → şoförler ve yolcular',lgRoll:'Yoklama istisnaları bildirimden onaylandı',
+scT:'Sunum senaryosu',scNext:'Sonraki adım ▶',scAgain:'Baştan başla',scLog:'Roller arası olaylar',scIntro:'Üç ekran aynı saati ve aynı aracı paylaşır: bir roldeki işlem diğerlerinde anında görünür. Butonlara kendin de basabilirsin.',
+sc:['Sabah 06:58: herkes günün başındaki ekranı görür','Elif “Geliyorum” der','Elif şoförden 1 dk bekleme ister','Şoför sefere başlar','Servis Maltepe Sahil’e varır, 13 kişi biner','Servis Kartal Meydan’a varır ve Elif’i bekler','Elif yetişir; servis kalkar, araç dolar, koordinatör otomatik uyarılır','Koordinatör bildirimden yedek araç atar','Servis Pendik’i durmadan geçer, fabrikaya varır','Koordinatör akşam listesini düzeltip yayınlar','Koordinatör yoklama istisnalarını onaylar']
+},en:{
+scn:{H:'Stop change',I:'Staying late',G:'Taxi',A:'Line planning',B:'Normal morning',C:'Problem day',D:'Route change',E:'History',F:'Rider roll call'},
+scd:{H:'The rider boards at another stop for today only; the driver’s counts change on their own.',I:'When work runs late the rider moves to the next shuttle automatically; if there is none, a taxi is allowed.',G:'If 1–2 riders will not fit at a stop, the system sees it in advance and sends them by taxi on its own; the company pays against the receipt. Nobody has to decide.',A:'New period: the system suggests lines from employee addresses; the coordinator adjusts and publishes.',B:'One morning end to end: rider, driver and coordinator share one clock and one vehicle.',C:'A traffic delay, a last-minute cancellation and an emergency: the system tells everyone concerned.',D:'The evening list is over capacity: the fix’s effect on the routes shows on the map, and the affected rider is told.',E:'Six weeks of data reveal a problem; the system suggests a lasting fix.',F:'If a card is not read, the work phone at the stop is asked “Did you board?” as the shuttle leaves; the coordinator never handles individual riders.'},
+scs:{H:['06:50 · Elif stayed at her mother’s; today she boards at Pendik','Elif taps “Your stop · Change”','She picks Pendik Marmaray and saves it for today only','The driver’s start screen now shows Kartal 2, Pendik 3; nothing for the coordinator','The shuttle reaches Pendik; Elif boards','Tomorrow Elif boards at Kartal again; the change was for today only'],I:['16:40 · Elif’s evening shuttle leaves at 17:10; work runs late','Elif taps “I am staying late”','She picks “About 1 hour”: the system moves her to the 18:15 shuttle on its own','Nothing reaches the coordinator; the 17:10 list drops to 14 riders on its own','If she stays longer: no shuttle then, a taxi is allowed automatically'],G:['07:05 · 15 riders boarded at Maltepe Coast today; 1 seat is left','The shuttle leaves Maltepe: seeing that 2 riders at Kartal will not fit, the system sends them by taxi on its own','A message reaches Elif: “Come by taxi; hand the receipt to HR and the company pays”','At Kartal the driver picks up only 1 rider; the screen says “2 by taxi”','Elif calls the taxi from the app; her home screen reminds her to keep the receipt'],A:['January period: 61 employees, 08:00 shift; the coordinator plans the lines from scratch','Employee addresses are imported and appear on the map','The system suggests 4 lines: trip times, occupancy, vehicles','Line 2 is over capacity; the coordinator moves Bostancı to Line 4 in one click','The plan is published; riders and drivers are notified','Elif taps the notification: her new line and stop on the map','Driver Murat sees his new route on the tablet too'],
+B:['06:58 · everyone sees their start-of-day screen',"Elif says “I'm coming”; the driver's count updates",'Elif asks for a 1 min hold; it reaches the cockpit and the confirmation comes back','Parked, the driver presses “Start trip”','Maltepe Coast: arrival detected from the location; 13 riders board','Kartal Square: the shuttle waits 1 min for Elif','Elif makes it and boards','The shuttle leaves full; the system assigns the nearest backup vehicle for Pendik on its own','Pendik is full: screen and voice say “Do not stop, continue”','The shuttle reaches the factory at 07:38; Elif is 22 min early for her shift'],
+C:['07:08 · Line 3 has left Maltepe and is heading to Kartal','Crash on the E-5: a 6 min delay goes to rider, driver and coordinator','At Kartal a rider says “Not today” at the last minute','2 riders board at Kartal; one seat stays free','Pendik: 1 rider boards; a backup vehicle is assigned for 3 on its own','Trouble on the road: the driver holds “Emergency”; the vehicle stops','The coordinator talks to the driver and closes the emergency','The shuttle continues and reaches the factory'],
+D:['15:20 · The evening list is checked before publishing','Line 2 is over capacity; the list locks and a before/after map opens','Option 1: adding a minibus opens a new Line 2B','Option 2 (recommended): Bostancı moves to Line 4, no extra vehicle','The coordinator applies and publishes; the routes change on the map',"A notification reaches the Bostancı rider's phone",'The rider taps it: new line and departure time'],
+E:['History: occupancy and punctuality of each line over 6 weeks','Line 2 is selected: occupancy rises week by week','The system warns: over 100% for four weeks, delays are high too','“Plan a lasting fix” leads straight to the fix screen (continued in scenario D)'],
+F:['07:12 · The shuttle approaches Kartal Square; today Elif’s card will not be read','At the stop, boarding; Elif’s card was not read','As the shuttle leaves, Elif’s work phone is at the stop: “Did you board?” appears by itself','Elif says “Yes”; the phone answer counts as verification','Nothing reaches the coordinator; the Roll call tab shows only a per-line summary']},
+scPrev:'Back',scAuto:'Autoplay',scStop:'Stop',back:'Back',gotIt:'Got it',
+lockDate:'Thursday, 10 December',lockTap:'Tap a notification to open it',
+nPlanA:'Your new shuttle plan is ready',nPlanAS:'From January: Line 3 · Kartal Square · 07:14',chgAS:'January period · 08:00 shift',chgMorning:'Morning',chgEvening:'Evening',chgAM:'Line 3 · Kartal Square · 07:14',chgAE:'Line 3 · Tuzla OSB · 16:15',
+nChgD:'Your evening shuttle has changed',nChgDS:'Today 16:25 · Line 4 · Bostancı',chgDS:'Evening shift today · Bostancı stop',chgOld:'Old',chgNew:'New',chgDOld:'Line 2 · Bostancı 16:20',chgDNew:'Line 4 · Bostancı 16:25',chgDNewA:'Line 2B (minibus) · Bostancı 16:22',
+rcQ:'The shuttle is leaving · did you board?',rcS:'Your card was not read; your phone is at Kartal Square',nRcS:'Your card was not read · answer with one tap',rcYesB:'Yes, I did',rcNoB:'No',rcYes:'Saved: you took the shuttle',rcNo:'Saved: you did not ride today',rcThanks:'Recorded in the roll call; nothing else to do.',
+dHi2:'Good afternoon, Murat',idleT:'No more trips today',idleS:'Next trip: Monday 07:00',idleNewT:'Your new route is ready',idleNewS:'From January: Line 3 · 07:00',idleBar:'Trip not started',eveT:'Evening trip · Line 3 · 16:15',eveS:'Waiting for the list (15:30)',eveSPub:'List published · no change on your line',
+pmEve:'Evening list',pmNew:'New period plan',npT:'New period plan · January',npS:'08:00 shift · 61 employees · Tuzla OSB',npImport:'Import employee addresses',npSuggest:'Suggest lines',npPublish:'Publish plan',
+np0:'No addresses yet',np0S:'Employee addresses and shifts come from the HR list.',np1:'61 addresses · 9 districts',np1S:'The system clusters addresses into stops within walking distance and splits them over 16–18 seat vehicles.',
+npVeh:'Vehicles',npAvg:'Avg. trip',npMax:'Longest trip',npOcc:'Avg. occupancy',npStops:'Stops',npRiders:'Riders / seats',npDur:'Time',
+npOver:'Line 2 does not fit its vehicle (17/16)',npOverS:'If the 4 riders at Bostancı move to Line 4, both lines fit; their trip gets 3 min longer.',npMove:'Move Bostancı to Line 4',npMoved:'Bostancı moved to Line 4 · all lines within capacity',npPub:'Plan published · 61 riders and 4 drivers notified',
+emgT:'EMERGENCY REPORTED',emgS:'Vehicle stopped · the coordinator is calling you',sosQ:'Report an emergency?',sosQS:'The coordinator is called at once and riders are informed.',sosGo:'Report emergency',
+emgC:'EMERGENCY · Line 3 · 34 TZL 316',emgCS:'Between Pendik and Tuzla, E-5 · vehicle stopped · 13 riders on board',emgCall:'Call the driver',emgDone:'Resolved · continue',emgOk:'Line 3 emergency closed',emgOkS:n=>`Lasted ${n} min · riders informed`,calling:'Calling Murat Aksoy…',
+nEmg:'The shuttle has stopped briefly',nEmgS:'The shuttle has stopped briefly · the coordinator is handling it',nEmgOk:'The shuttle is moving again',nEmgOkS:'About 4 min delay',
+nDelay2:'Shuttle 6 min late',nDelay2S:'Crash on the E-5',dDelay:n=>`Crash on E-5 · +${n} min`,dl3:n=>`Line 3 · ${n} min late`,dl3S:'Crash on the E-5 · riders notified automatically',
+fOff2:'Can Öztürk · Line 3 · not riding today (last minute)',
+rfT:n=>`Morning trips · ${n} riders not checked in`,rfS:'Card not read or phone off',rfDone:'Morning roll call complete ✓',rfAsk:'asked on phone…',rfApp:'confirmed by phone ✓',rfAskB:'',rfMan:n=>`${n} rider waiting for manual check`,rfAsking:'Riders whose card was not read were asked',rfS2:'If a card is not read, the work phone at the stop is asked automatically as the shuttle leaves; the answer counts as verification',rfTot:'Boarded',rfByCard:'By card',rfByPhone:'By phone',rfUnk:'Unverified',rfNote:'Unverified riders (card not read and phone off) are listed in the monthly report; no action needed now.',lgRcNo:'Rider reported not boarding → count updated',rfCard:'Card not read',rfOff:'Card not read · phone off',rfNone:'No trips have arrived yet',lgAppAuto:'Ali Yılmaz confirmed from his work phone',
+lgDelay:'Crash on the E-5: Line 3 delay → rider, driver, coordinator',lgOff2:'A rider at Kartal cancelled → driver count updated',lgEmg:'Driver reported an emergency → coordinator, riders',lgEmgOk:'Coordinator closed the emergency → shuttle continues',
+lgNp1:'61 employee addresses imported',lgNp2:'The system suggested 4 lines',lgNp3:'Bostancı moved to Line 4',lgNp4:'Plan published → riders and drivers',lgAsk:'Card not read; Elif’s phone was asked as the shuttle left',lgRcYes:'Elif confirmed from her work phone → list updated',
+txT:'Shuttle full: come by taxi',txS:'There is no seat for you on Line 3 today (you confirmed last at Kartal). Take a taxi to Tuzla OSB.',txPay:'Payment',txPayB:'Hand the receipt to HR and the company pays (up to ₺450)',txRoute:'Route',txRouteB:'Kartal Square → Tuzla OSB · about ₺380 · 20 min',txCall:'Call a taxi',txCalling:'Opening the taxi app…',
+txBan:'You are coming by taxi today · keep the receipt',txCardT:'Today',txCardB:'By taxi to Tuzla OSB · the company pays against the receipt',txCardS:'Upload a photo of the receipt under Notifications → Expenses',
+txC:n=>`Line 3 · ${n} riders will not fit at Kartal Square`,txCS:'Vehicle 15/16 · 3 riders waiting at the stop',txOpt:'Send by taxi',txOptS:n=>`${n} riders · against receipt · est. ₺760 · riders messaged automatically`,txBkS:'34 SY 112 · 14 seats · 14 min · too big for 2 riders',
+txDone:n=>`${n} riders sent by taxi`,txDoneS:'Automatic · riders messaged · receipts paid by HR',lgTxAuto:'2 riders will not fit at Kartal → the system sent them by taxi automatically',dTaxi:n=>`${n} by taxi`,
+lgTx:'The system saw in advance that 2 riders will not fit at Kartal → coordinator',lgTxGo:'Coordinator sent riders by taxi → riders messaged, cockpit updated',
+todayOnly:'today',stT:'Which stop will you use today?',stS:'Line 3 · morning shuttle',stUsual:'your usual stop',stToday:'For today only',stNote:'Tomorrow you are back at your usual stop. A permanent change goes into the coordinator’s plan.',stSave:s=>`Save ${s}`,
+stN:'Your stop has changed for today',stNS:(s,a)=>`${s} · ${a}`,fStop:s=>`Elif Kaya · boarding at ${s} today`,lgStop:s=>`Elif boards at ${s} today → driver counts updated`,
+bkAuto:p=>`Backup vehicle assigned automatically: ${p} · 6 min`,bkAutoS:n=>`For ${n} riders at Pendik Marmaray · driver and riders told`,lgBkAuto:'The system assigned the nearest backup vehicle on its own → driver and riders',
+eveHi:'Good evening, Elif',eveLine:'Line 3 · evening shuttle',eveLbl:'Your shuttle leaves Tuzla OSB at',eveArr:'Arrives at Kartal Square 17:38',eveLbl2:'Your new shuttle leaves at',eveArr2:'Line 3 · arrives at Kartal Square 18:42',eveLbl3:'Going home today',taxiW:'Taxi',eveArr3:'Any time you like · against receipt',
+otB:'I am staying late',otQ:'How long will you stay?',ot1:'About 1 hour',ot1S:'You move to the 18:15 shuttle',ot2:'2 hours or more',ot2S:'No shuttle at that time; you get a taxi',otUndo:'Never mind, I take the 17:10',
+ot1Ban:'A seat is reserved on the 18:15 shuttle',ot1BanS:'Moved automatically · arrives at Kartal Square 18:42',ot2Ban:'You can go home by taxi today',
+fOt1:'Elif Kaya · staying late · moved to the 18:15 shuttle (automatic)',fOt2:'Elif Kaya · long overtime · taxi allowed (automatic)',lgOt1:'Elif stays late → moved to the 18:15 shuttle automatically',lgOt2:'Elif stays 2 h+ → no shuttle, taxi allowed automatically',
+idleI:'Evening trip · Line 3 · 17:10',idleIS:n=>`${n} riders · list up to date`,
+cLive:'Live',cLines:'Lines',cPlan:'Planning',cHist:'History',shiftM:'Morning shift · 08:00',shiftE:'Evening shift plan',
+kOnRoad:'Lines on the road',kRiders:'Riders expected',kOff:'Not riding today',kHold:'Hold requests',kAlert:'Open alerts',lineStatus:'Lines',
+stPre:'At the depot · departs 07:00',stDrive:s=>`On the road · arrives ~${s}`,stDone:s=>`Arrived · ${s}`,
+fOff:'Elif Kaya · Line 3 · not riding today',fUndo:'Elif Kaya · Line 3 · coming after all',fHold:'Elif Kaya · Line 3 · asked for a 1 min hold',noNotes:'No new notifications.',
+vehicle:'Vehicle',driverL:'Driver',colStop:'Stop',colTime:'Time',colReg:'Registered',colOff:'Not coming today',seatsN:n=>`${n} seats`,arrAt:s=>`Arrives at the factory ${s}`,
+planT:'Evening shift · 16:00',planS:'Publish the list by 15:30 · it goes to drivers and riders',
+histT:'Last 6 weeks · morning trips',histNote:'Sample data',colOcc:'Avg. occupancy',colOnTime:'On-time arrival',colNo:'“Not today” per week',colHold:'Hold requests per week',cap100:'capacity',wk6:'6-wk change',
+wk:['Week 45','Week 46','Week 47','Week 48','Week 49','Week 50'],
+insT:'Line 2 has been over capacity for four weeks',insS:'More riders join from Bostancı; the evening list is 119% full too. Re-clustering the stops needs no extra vehicle.',insBtn:'Plan a lasting fix',
+rider:'Rider',driver:'Driver',coord:'Coordinator',demo:'Demo (all three)',greet:'Good morning, Elif',lineSh:'Line 3 · Morning shift · 08:00',yourStop:'Your stop',change:'Change',
+etaPre:'Shuttle reaches your stop in',etaPost:'',etaAt:s=>`at your stop at ${s}`,preDep:'The shuttle has not left yet · departs 07:00',min:'min',notPassed:'The shuttle has not passed your stop yet',atStopR:'The shuttle is at your stop now',live:'Live tracking',
+etaFab:'Arrival at the factory in',onBoard:'On board',arrivedFab:'You arrived at Tuzla OSB · have a good shift',
+coming:"I'm coming",comingOn:'✓ Coming',notToday:'Not today',hold:'Hold 1 min',holdSub:'once a day',holdUsed:'used today',holdOff:'not riding',holdGone:'shuttle passed',
+offBan:"You're not riding today",offEdit:'You can change your mind until the shuttle leaves the stop before yours.',offLocked:'Your seat is free for someone else today.',
+onBan:'Coming · the driver counts you among those waiting',boardedBan:"You're on board · have a good trip",navHome:'Home',navNot:'Notifications',navSet:'Settings',
+trTitle:'Live tracking',delay:'Traffic flowing · E-5 towards Kartal',alert2:'Vibrate 2 min before arrival',upd:'Position updates every 3 s',
+undo:'Undo',ntSent:'The driver and coordinator have been told',undone:"Undone. You're still on the list.",
+hSend:'Sending hold request…',hAck:'✓ Driver saw your request',hAckS:'When the shuttle reaches your stop it will wait 1 min for you.',hActive:s=>`Shuttle at your stop · waiting for you ${s}`,hBoard:'You made it, you are on board ✓',hMiss:'Hold time is over; the shuttle has left.',hCancel:'Your hold request was cancelled.',
+hMore:'Need more time?',hMoreBtn:'Say Not today',
+setTitle:'Settings',lang:'Language',setStop:'Change my stop',setNot:'Notification settings',setAcc:'Account',notTitle:'Notifications',
+nPlan:"Tomorrow's shuttle is ready",nPlanS:'Line 3 · Kartal Square · 07:14',nOn:"You're coming",nOnS:'The driver counts you among those waiting',nOff:"You're not riding today",nOffS:'Your seat is free for someone else today',
+nAck:'Driver saw your hold request',nAckS:'They will wait 1 min at your stop',nDep:'The shuttle has left',nDepS:'Expected at Kartal Square at 07:14',nArr:'Shuttle at your stop',nArrS:'Kartal Square',
+udT:'Under development',udS:'This feature is not supported in this version of the prototype.',ok:'OK',
+dHi:'Good morning, Murat',plate:'34 TZL 316 · 16 seats',tripT:'Line 3 · Morning trip',depAt:'Departs 07:00 · Küçükyalı depot',depIn:m=>`in ${m} min`,depNow:'now',expect:n=>`${n} riders`,arrive:'arrival',startTrip:'Start trip',
+next:'Next stop',inMin:n=>`· ${n} min`,atStop:'At the stop',arrivedQ:'You have reached the stop',waiting:n=>`${n} waiting`,notComing:n=>`${n} not coming`,seats:'seats',boarded:n=>`${n} boarded`,toBackup:n=>`${n} to backup vehicle`,
+arrived:'Arrived',go:'Go',cont:'Continue',press:'Press and hold',full:'FULL',fullSub:n=>`${n} to backup vehicle · coordinator knows`,backupOn:'Backup vehicle on its way · 6 min · assigned automatically',
+holdReq:'Elif · +1 min hold request',holdRun:s=>`Waiting for Elif · ${s}`,lastStop:'Last stop · factory',thenStop:s=>`Then: ${s}`,
+tripDone:'Trip complete',tripSum:(n,t)=>`${n} riders · arrived ${t}`,newTrip:'New trip',menu:'Menu',sound:'Sound',sos:'Emergency',helpB:'Help',
+h1:'Next stop',h1s:'One large card: stop name and people waiting',h2:'Seats',h2s:'Red means the vehicle is full',h3:'The strip at the bottom tells you what to do',h3s:'Green “Ready to go”: drive on · Red “Do not stop”: pass the stop',barGps:'Arrival is detected from the location',barBoard:'Boarding…',barGo:'Boarding done · ready to go',barWait:'Wait for Elif · timed automatically',barFull:'Do not stop · continue',gpsNote:'GPS · automatic',
+rideT:'Your trip',rideShift:m=>`Shift 08:00 · you will be at the factory ${m} min early`,tmrT:"Tomorrow's shuttle",tmrS:'Line 3 · Kartal Square · 07:14',tmrN:'Reminder at 21:00 tonight',
+lDelay:n=>`+${n} min`,lOnTime:'On time',lFull:'Full',lDepot:'At depot',lDone:'Arrived',sDep:'Departs 07:00',sArr:s=>`Arrives ~${s}`,sDone:s=>`Arrived ${s}`,dl2:'Line 2 · 4 min late',dl2S:'Heavy traffic in Göztepe · riders notified automatically',colDelay:'Avg. delay',minU:'min',helpOk:'Got it, start',
+cTitle:'Coordination panel',shift:'Evening shift · 16:00',shift2:'Night shift · 00:00',tOcc:'Occupancy',tRoll:'Roll call',tRep:'Reports',tImp:'Import',
+lineN:n=>`Line ${n}`,rs:(r,s)=>`${r} riders / ${s} seats`,over:'Over capacity',publish:'Publish list',update:'Update routes',
+lockT:"Can't publish the list",lockS:(r,s)=>`Line 2 is over capacity: ${r} riders, ${s} seats. The recommended fix is selected; apply it and publish.`,
+fixA:'Add a minibus',fixAs:'+14 seats · 3 riders from Bostancı move to new Line 2B · extra vehicle cost',fixB:'Re-cluster stops',fixBs:'Bostancı stop (3 riders) moves to Line 4 · no extra vehicle',
+rec:'Recommended',cancel:'Cancel',before:'Before',after:'After',applyPub:'Apply and publish',
+pubOk:'List published',pubS:(l,r)=>`${l} lines, ${r} riders. Sent to drivers and riders.`,
+cNot:'Notifications',alertFull:'Line 3 is full',alertFullS:n=>`${n} people waiting at Pendik Marmaray`,assign:'Assign backup vehicle',assigned:p=>`Backup vehicle assigned: ${p} · 6 min`,
+bkT:'Assign backup vehicle · Line 3',bkS:n=>`${n} riders are waiting at Pendik Marmaray. The nearest suitable vehicle is selected.`,bk1:'34 SY 112 · Minibus',bk1s:'14 seats · in Kartal, 6 min away',bk2:'34 SY 087 · Midibus',bk2s:'27 seats · in Tuzla, 15 min away',bkGo:'Assign and notify',
+rollN:'Morning trip · Line 1',rollNS:n=>`${n} riders could not be checked automatically`,rollDone:'Line 1 roll call complete ✓',
+rollT:'Morning trip · Line 1',rollS:'16 riders on board · 14 checked in automatically',needs:n=>`Needs confirming ${n}`,card:'Card not read',phone:'Phone was off',
+onb:'On board',offb:'Not on board',allOk:'All riders confirmed ✓',verified:'Confirmed',onRoad:'On the road',noNeed:'No riders need confirming.',line:'Line',newLine:'Line 2B (minibus)',
+sayStart:s=>`Trip started. Next stop ${s}.`,sayNext:(s,w)=>`Next stop ${s}.`+(w?` ${w} waiting.`:''),sayFull:s=>`Next stop ${s}. Vehicle full. Do not stop, continue. Coordinator notified.`,sayDone:'Trip complete.',
+lgStart:'Driver started the trip → riders and coordinator',lgOn:"Rider said “I'm coming” → driver count updated",lgOff:'Rider said “Not today” → driver and coordinator',lgUndo:'Rider undid the choice → driver count updated',lgHold:'Rider asked for a 1 min hold → driver cockpit',lgAck:'Cockpit showed the request → rider gets confirmation',lgHoldX:'Hold request cancelled → removed from the cockpit',
+lgArr:s=>`Shuttle arrived at ${s}`,lgHoldGo:'Shuttle at the stop, 1 min hold started → rider',lgLate:'Elif made it and boarded',lgFull:'Vehicle full → automatic alert to coordinator',lgBk:'Coordinator assigned a backup vehicle → driver cockpit',lgPass:'Driver passed the full stop',lgDone:'Shuttle arrived at Tuzla OSB',lgPub:'Coordinator fixed and published the list → drivers and riders',lgRoll:'Roll-call exceptions confirmed from the notification',
+scT:'Presentation scenario',scNext:'Next step ▶',scAgain:'Start over',scLog:'Events between roles',scIntro:'All three screens share one clock and one vehicle: an action in one role shows up in the others at once. You can also press the buttons yourself.',
+sc:['06:58: everyone sees their start-of-day screen',"Elif says “I'm coming”",'Elif asks the driver to hold 1 min','The driver starts the trip','The shuttle reaches Maltepe Coast; 13 riders board','The shuttle reaches Kartal Square and waits for Elif','Elif makes it; the shuttle leaves full and the coordinator is alerted automatically','The coordinator assigns a backup vehicle from the notification','The shuttle passes Pendik without stopping and reaches the factory','The coordinator fixes and publishes the evening list','The coordinator confirms roll-call exceptions']
+}};
+
+const TASKS=[
+{id:'G1',role:'rider',lvl:'Basit',lvlEn:'Simple',en:'You are about to leave home in the morning. Tell the system you will ride the shuttle today, and find out in how many minutes the shuttle will reach your stop.',txt:'Sabah evden çıkmak üzeresin. Bugün servise bineceğini sisteme bildir ve servisin durağına kaç dakika sonra geleceğini öğren.'},
+{id:'G2',role:'rider',lvl:'Orta',lvlEn:'Medium',en:'First tap “Not today”; then imagine that was a mistake and undo it. Next, you realise you will be 1 minute late to the stop: ask the driver to wait for you and make sure your request reached the driver.',txt:'Önce “Bugün binmiyorum”a bas; sonra bunun yanlışlıkla olduğunu düşün ve geri al. Ardından durağa 1 dakika geç kalacağını fark ediyorsun: şoförden seni beklemesini iste ve isteğinin şoföre ulaştığından emin ol.'},
+{id:'G3',role:'driver',lvl:'Karmaşık',lvlEn:'Complex',en:'You drive the Line 3 shuttle; the screen is on the windshield. Complete the next two stops. If a problem comes up on the way, decide what to do by looking at the screen.',txt:'Hat 3 servisinin şoförüsün, ekran ön camda duruyor. Sıradaki iki durağı tamamla. Yolda bir sorun çıkarsa ne yapman gerektiğine ekrana bakarak karar ver.'},
+{id:'G4',role:'coord',lvl:'Karmaşık',lvlEn:'Complex',en:'You coordinate the evening shift’s shuttles. Publish the rider list to the drivers; if there is a problem before publishing, solve it. ',txt:'Akşam vardiyasının servis koordinatörüsün. Yolcu listesini şoförlere yayınla; yayından önce bir sorun varsa çöz. '}];
+
+/* ---------- constants and state ---------- */
+const CAP=16,DEP=7*3600,DWELL=60,T0=6*3600+58*60,SPEEDS=[1,10,30,60];
+const fresh=()=>({
+ t:T0,v:0,
+ r:{scr:'home',status:null,prev:null,holdUsed:false,hold:{st:null,req:0,at:0},boarded:false,alert2:true,notifs:[{ic:'bell',k:'nPlan',s:'nPlanS',tm:'21:40',c:''}],seen:1,lockN:[],chg:null,rc:null},
+ d:{phase:'pre',i:0,prog:0,arrAt:0,dw:0,seats:0,boarded:0,left:0,help:false,helpSeen:false,mute:false,slide:false,late:false},
+ c:{tab:'live',lineSel:'3',histSel:'2',feed:[],applied:null,pmode:'eve',rollF:null,lines:[{id:'1',r:16,s:18},{id:'2',r:19,s:16},{id:'3',r:14,s:16},{id:'4',r:13,s:16}],modal:null,fix:'B',bk:1,published:false,alert:false,alertN:0,backup:null,roll:[null,null],rollLine:'1'},
+ x:{dl:0,dlSeg:-1,dlAdd:0,kOff:0,emg:null,idle:null,f:false,np:0,npMoved:false},
+ log:[],step:0,sc:'B',focus:null});
+let S={role:'rider',lang:'tr',run:true,spd:0,...fresh()};
+const t=(k,...a)=>{const v=T[S.lang][k];return typeof v==='function'?v(...a):v};
+const nm=o=>o[S.lang];
+const fmtC=s=>{const m=Math.floor(s/60);return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const fmt=s=>{s=Math.max(0,Math.ceil(s));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`};
+const bump=()=>{S.v++};
+function log(k,...a){S.log.unshift({k,a,at:fmtC(S.t)});bump()}
+function rNotif(ic,k,s,c,a){S.r.notifs.unshift({ic,k,s,tm:fmtC(S.t),c,a});bump()}
+
+/* ---------- derived state ---------- */
+const RS=()=>S.r&&S.r.stop!=null?S.r.stop:1;
+const locked=()=>S.d.i>=RS()||S.d.phase==='done';
+const hold=()=>S.r.hold;
+const taxiOn=()=>!!(S.c&&S.c.tx&&S.c.tx.st==='taxi');
+const elifAt=i=>i===RS()&&S.r.status!=='off'&&S.r.status!=='taxi'?1:0;
+const waitAt=i=>{const x=S.x||{};const b=i===0?(x.g?15:x.h?11:13):i===1?2-(x.kOff||0)-(taxiOn()?1:0):i===2?(x.g?0:x.h?2:4):0;return b+elifAt(i)};
+const noAt=i=>(i===0?1:i===1?1+((S.x&&S.x.kOff)||0):0)+(i===RS()&&S.r.status==='off'?1:0);
+const AP=()=>S.role!=='driver';
+const segDur=i=>SEG[i]+(S.x.dlSeg===i?S.x.dlAdd:0);
+const frozen=()=>!!(S.x.emg&&!S.x.emg.done);
+function etaTo(k){const d=S.d;let s=0,j;
+ if(d.phase==='pre'){s=Math.max(0,DEP-S.t);for(j=0;j<=k;j++)s+=segDur(j)+(j<k?DWELL:0);return s}
+ if(d.phase==='done'||d.i>k||(d.i===k&&d.phase==='stopped'))return 0;
+ if(d.phase==='drive'){s=(1-d.prog)*segDur(d.i);for(j=d.i+1;j<=k;j++)s+=DWELL+segDur(j)}
+ else{s=Math.max(0,DWELL-(S.t-d.dw))+segDur(d.i+1);for(j=d.i+2;j<=k;j++)s+=DWELL+segDur(j)}
+ if(frozen())s+=180;
+ return s}
+const TOT=SEG[1]+SEG[2]+SEG[3];
+function threadPos(){const d=S.d;if(d.phase==='pre'||d.i===0)return 0;if(d.phase==='done')return 1;let s=0;for(let j=1;j<d.i;j++)s+=SEG[j];s+=d.phase==='stopped'?SEG[d.i]:d.prog*SEG[d.i];return s/TOT}
+function along(pts,f){const q=pts.map(PRJ);let L=0;const ls=[];for(let k=1;k<q.length;k++){const l=Math.hypot(q[k][0]-q[k-1][0],q[k][1]-q[k-1][1]);ls.push(l);L+=l}
+ let x=f*L;for(let k=1;k<q.length;k++){if(x<=ls[k-1]){const u=ls[k-1]?x/ls[k-1]:0;return [q[k-1][0]+(q[k][0]-q[k-1][0])*u,q[k-1][1]+(q[k][1]-q[k-1][1])*u]}x-=ls[k-1]}return q[q.length-1]}
+function busXY(){const d=S.d;if(d.phase==='pre')return PRJ(GARAGE);if(d.phase==='done')return PRJ(FACT);if(d.phase==='stopped')return PRJ(ST[d.i].ll);return along(SEGP[d.i],d.prog)}
+
+/* ---------- simulation ---------- */
+function step(dt){const d=S.d,r=S.r,h=r.hold;S.t+=dt;
+ if(d.phase==='pre'&&AP()&&S.t>=DEP)startTrip();
+ if(frozen()){if(h.st==='active'&&S.t-h.at>=40)lateBoard();return}
+ if(d.phase==='drive'){if(d.prog<1){d.prog=Math.min(1,d.prog+dt/segDur(d.i));if(d.prog>=1){d.arrAt=S.t;bump()}}else if(S.t-d.arrAt>=2)dArrive()}
+ if(h.st==='active'&&S.t-h.at>=40)lateBoard();
+ if(d.phase==='stopped'&&S.t-d.dw>=40&&h.st!=='active'&&!(h.bAt&&S.t-h.bAt<12&&d.i===RS()))dGo()}
+function advance(sec){while(sec>0){const k=Math.min(1,sec);step(k);sec-=k}}
+function skipNext(){const v=S.v;let n=0;while(S.v===v&&n<3600){step(1);n++}render()}
+function skipUntil(cond){let n=0;while(!cond()&&n<7200){step(1);n++}}
+function startTrip(){const d=S.d;if(d.phase!=='pre')return;d.phase='drive';d.i=0;d.prog=0;d.slide=true;
+ if(S.t<DEP)S.t=Math.max(S.t,DEP-30);
+ if(S.role==='driver'&&!d.helpSeen)d.help=true;
+ rNotif('bus','nDep','nDepS','');log('lgStart');say(t('sayStart',nm(ST[0])),nm(ST[0]))}
+function dArrive(){const d=S.d,c=S.c,r=S.r,h=r.hold;if(d.phase!=='drive')return;d.prog=1;
+ const w=waitAt(d.i),free=CAP-d.seats,last=d.i===ST.length-1;
+ if(last){d.phase='done';d.doneAt=S.t;log('lgDone');say(t('sayDone'));if(r.boarded)rNotif('flag','arrivedFab','nArrS','t');return}
+ if(w>0&&free===0){d.i++;d.prog=0;d.slide=true;goal('passfull');log('lgPass');buzz(80);announce();return}
+ d.phase='stopped';d.dw=S.t;buzz(60);log('lgArr',nm(ST[d.i]));
+ let late=0;
+ if(d.i===RS()&&r.status!=='off'&&r.status!=='taxi'){
+  if(h.st==='sent'||h.st==='ack'){h.st='active';h.at=S.t;late=1;log('lgHoldGo')}
+  else{r.boarded=true}
+  if(!r.boarded&&!late)rNotif('pin','nArr','nArrS','')}
+ const b=Math.min(w-late,free);d.seats+=b;d.boarded=b;d.left=Math.max(0,w-late-b);
+ if(d.left>0&&!c.alert){c.alert=true;c.alertN=d.left;log('lgFull');autoBackup()}}
+function holdAck(){const h=S.r.hold,d=S.d;if(h.st!=='sent')return false;h.st='ack';buzz([120,60,120]);rNotif('check','nAck','nAckS','t');goal('ack');log('lgAck');
+ if(d.phase==='stopped'&&d.i===RS()){h.st='active';h.at=S.t;log('lgHoldGo')}return true}
+function incident(sec){const d=S.d;if(d.phase!=='drive'||d.prog>=1)return;S.x.dlSeg=d.i;S.x.dlAdd=sec/(1-d.prog);S.x.dl=Math.round(sec/60);if(!S.r.boarded)rNotif('clock','nDelay2','nDelay2S','o');log('lgDelay')}
+function emergency(){if(S.x.emg)return;S.x.emg={at:S.t,done:false};if(S.r.boarded)rNotif('warn','nEmg','nEmgS','o');log('lgEmg');buzz([300,100,300])}
+function emgResolve(){const e=S.x.emg;if(!e||e.done)return;e.done=true;e.end=S.t;if(S.r.boarded)rNotif('check','nEmgOk','nEmgOkS','t');log('lgEmgOk')}
+function autoBackup(){const c=S.c;if(c.backup)return;c.backup='34 SY 112';log('lgBkAuto')}
+function lateBoard(){const d=S.d,r=S.r,h=r.hold;h.st='boarded';h.bAt=S.t;if(d.seats<CAP){d.seats++;d.boarded++}r.boarded=true;rNotif('check','hBoard','nArrS','t');log('lgLate')}
+function dGo(){const d=S.d,c=S.c,r=S.r,h=r.hold;if(d.phase!=='stopped')return;
+ if(h.st==='active'&&d.i===RS()){h.st='missed';bump()}
+ if(d.i===RS()&&S.x.f&&r.status!=='off'&&r.boarded){r.scr='rc';r.rc=null;rNotif('bus','rcQ','rcS','');log('lgAsk')}
+ d.i++;d.phase='drive';d.prog=0;d.slide=true;buzz(80);
+ const w=waitAt(d.i);if(d.seats>=CAP&&w>0&&!c.alert){c.alert=true;c.alertN=w;log('lgFull');autoBackup()}
+ if(S.x.g&&d.i===1&&!c.tx){const ov=w-(CAP-d.seats);if(ov>0&&ov<=2){c.tx={n:ov,st:'taxi'};S.r.status='taxi';S.r.scr='taxi';rNotif('warn','txT','txPayB','o');log('lgTxAuto')}}
+ bump();announce()}
+function announce(){const d=S.d;if(d.phase!=='drive')return;const n=ST[d.i],w=waitAt(d.i),full=w>0&&d.seats>=CAP;say(full?t('sayFull',nm(n)):t('sayNext',nm(n),w),full?`${nm(n)} · ${t('full')} · ${t('cont')}`:nm(n))}
+function dPrimary(){if(S.d.sosAsk){S.d.sosAsk=false;emergency();render();return}if(S.d.phase==='pre')startTrip();render()}
+
+/* ---------- observer ---------- */
+const OT={tr:{obs:'Gözlemci',reset:'Sıfırla',title:'Gözlemci paneli',close:'Kapat',pid:'Katılımcı kodu (ör. K3)',pilot:'Pilot',start:'Başlat',done:'Tamamlandı',fail:'Başarısız / vazgeçti',sec:'sn',
+help:'“Başlat” rolü açar, ekranı sıfırlar ve desteklenmeyen butonları gizler. Görevin hedefi ekranda gerçekleşince süre kendiliğinden durur.',
+logs:'Kayıtlar',code:'Kod',type:'Tür',task:'Görev',act:'Gerçek (sn)',est:'Tahmin (sn)',succ:'Başarı',ud:'GA*',udNote:'*GA: “Geliştirme aşamasında” ekranına düşme sayısı.',
+copy:'CSV’yi kopyala',clear:'Kayıtları sil',copied:'Kopyalandı',sel:'Metni seçip kopyalayın',again:'Silmek için tekrar basın',yes:'evet',no:'hayır',pilotV:'pilot',testV:'gerçek'},
+en:{obs:'Observer',reset:'Reset',title:'Observer panel',close:'Close',pid:'Participant code (e.g. K3)',pilot:'Pilot',start:'Start',done:'Completed',fail:'Failed / gave up',sec:'s',
+help:'“Start” opens the role, resets the screen and hides unsupported buttons. The timer stops by itself when the task’s goal appears on screen.',
+logs:'Records',code:'Code',type:'Type',task:'Task',act:'Actual (s)',est:'Estimate (s)',succ:'Success',ud:'UD*',udNote:'*UD: number of times the “Under development” message appeared.',
+copy:'Copy CSV',clear:'Delete records',copied:'Copied',sel:'Select the text and copy it',again:'Press again to delete',yes:'yes',no:'no',pilotV:'pilot',testV:'test'}};
+const ot=k=>OT[S.lang][k];
+let OB={pid:'',pilot:false,cur:null,rows:[]};
+try{const o=JSON.parse(localStorage.getItem('ssObs3')||'null');if(o)OB={...OB,...o,cur:null}}catch(e){}
+const saveOB=()=>{try{localStorage.setItem('ssObs3',JSON.stringify({...OB,cur:null}))}catch(e){}};
+function goal(ev){const c=OB.cur;if(!c)return;const g={G1:['coming','track'],G2:['undo','ack'],G3:['passfull'],G4:['pub']}[c.id];c.ev.add(ev);if(g.every(x=>c.ev.has(x)))stopTask(true)}
+function startTask(id){const tk=TASKS.find(x=>x.id===id);S={...S,...fresh(),role:tk.role,run:true,spd:0};
+ if(id==='G3'){Object.assign(S.d,{phase:'drive',i:1,prog:.35,seats:13,help:true});S.t=7*3600+9*60}
+ if(id==='G4'){Object.assign(S.d,{phase:'done',i:3,seats:16,doneAt:7*3600+38*60});S.r.boarded=true;S.t=15*3600+30*60;S.c.tab='plan'}
+ OB.cur={id,start:performance.now(),ev:new Set(),ud:0};document.body.classList.add('testing');render()}
+function stopTask(ok){const c=OB.cur;if(!c)return;const sec=(performance.now()-c.start)/1000;OB.rows.push({pid:OB.pid||'?',pilot:OB.pilot?'pilot':'test',task:c.id,sec:+sec.toFixed(1),ok:ok?'yes':'no',est:'',ud:c.ud});OB.cur=null;document.body.classList.remove('testing');saveOB();renderObs();if(ok)toast('✓')}
+
+/* ---------- ui helpers ---------- */
+const stage=document.getElementById('stage');
+const $=id=>document.getElementById(id);
+function toast(m){const e=$('toast');e.textContent=m;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2600)}
+function ud(){$('udT').textContent=t('udT');$('udS').textContent=t('udS');$('udOk').textContent=t('ok');$('ud').classList.add('show');if(OB.cur)OB.cur.ud++}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function say(txt,label){if(!S.d.mute&&S.run&&!say.off){try{const u=new SpeechSynthesisUtterance(txt);u.lang=S.lang==='tr'?'tr-TR':'en-GB';speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+ S.d.spk=label||txt;S.d.spkAt=performance.now()}
+
+/* ---------- map ---------- */
+function mapSVG(o){const [x,y,w,h]=o.vb,k=w/1000,dk=o.dark;
+const land=dk?'#20252d':'#eef0ea',sea=dk?'#0b2c42':'#cde2ee',road=dk?'#2c333d':'#ffffff',lab=dk?'#6b7380':'#8a8f98',ink=dk?'#e6e8eb':'#16181d';
+let s=`<svg viewBox="${x} ${y} ${w} ${h}" preserveAspectRatio="xMidYMid ${o.fit||'slice'}" role="img" aria-label="${esc(o.aria||'map')}"><rect x="${x-w}" y="${y-h}" width="${w*3}" height="${h*3}" fill="${land}"/>`;
+s+=`<polygon points="${COAST.map(P2).join(' ')}" fill="${sea}"/>`;
+ISLANDS.forEach(([lo,la,rx,ry])=>{const [cx,cy]=PRJ([lo,la]);s+=`<ellipse cx="${cx}" cy="${cy}" rx="${rx/.42*1000}" ry="${ry/.22*694}" fill="${land}"/>`});
+for(const r in ROADS){s+=`<polyline points="${ROADS[r].map(P2).join(' ')}" fill="none" stroke="${road}" stroke-width="${9*k}" stroke-linecap="round" stroke-linejoin="round"/>`}
+const fs=Math.max(11,17*k);
+const stopNames=new Set();(o.lines||[]).forEach(id=>{const L=(o.defs||LINES)[id];if(L&&!(o.hl&&id!==o.hl))L.stops.forEach(x=>stopNames.add(x[0]))});
+PLACES.filter(([n])=>!stopNames.has(n)&&!stopNames.has(n+' Sahil')&&!stopNames.has(n+' Meydan')).forEach(([n,lo,la])=>{const [px,py]=PRJ([lo,la]);s+=`<text x="${px}" y="${py}" font-size="${fs}" fill="${lab}" font-weight="600" text-anchor="middle">${esc(n)}</text>`});
+const [ex,ey]=PRJ([29.39,40.862]);s+=`<text x="${ex}" y="${ey}" font-size="${fs*.8}" fill="${lab}" font-weight="700">E-5</text>`;
+const D=o.defs||LINES;(o.lines||[]).forEach(id=>{const L=D[id];if(!L)return;const dim=o.hl&&id!==o.hl;
+ s+=`<polyline points="${L.path.map(P2).join(' ')}" fill="none" stroke="${L.c}" stroke-opacity="${dim?.35:1}" stroke-width="${(dim?5:8)*k}" stroke-linecap="round" stroke-linejoin="round"/>`;
+ L.stops.forEach(([n,ll])=>{const [px,py]=PRJ(ll);s+=`<circle cx="${px}" cy="${py}" r="${(dim?5:8)*k}" fill="${dk?'#0d0f12':'#fff'}" stroke="${L.c}" stroke-width="${3.5*k}" ${dim?'opacity=".6"':''}/>`;
+  if(o.labels!==false&&!dim)s+=`<text x="${px+11*k}" y="${py-10*k}" font-size="${fs*1.05}" fill="${ink}" font-weight="800" paint-order="stroke" stroke="${land}" stroke-width="${4*k}">${esc(n)}</text>`})});
+const [fx,fy]=PRJ(FACT);s+=`<rect x="${fx-11*k}" y="${fy-11*k}" width="${22*k}" height="${22*k}" rx="${4*k}" fill="${ink}"/><text x="${fx+4*k}" y="${fy+30*k}" font-size="${fs*1.05}" fill="${ink}" font-weight="800" text-anchor="middle" paint-order="stroke" stroke="${land}" stroke-width="${4*k}">Tuzla OSB</text>`;
+(o.dots||[]).forEach(p=>{const [px,py]=PRJ(p.ll);s+=`<circle cx="${px}" cy="${py}" r="${5*k}" fill="${p.c}" fill-opacity=".85" stroke="#fff" stroke-width="${1.2*k}"/>`});
+if(o.fleet)(o.lines||[]).filter(id=>LINES[id]).forEach(id=>{const [bx,by]=lineXY(id);s+=`<g id="bc${id}" transform="translate(${bx} ${by})"><rect x="${-13*k}" y="${-11*k}" width="${26*k}" height="${22*k}" rx="${6*k}" fill="${LINES[id].c}" stroke="#fff" stroke-width="${3*k}"/><text y="${5*k}" font-size="${14*k}" fill="#fff" font-weight="800" text-anchor="middle">${id}</text></g>`});
+if(o.me){const [mx,my]=PRJ(o.meAt||ST[RS()].ll);s+=`<circle cx="${mx}" cy="${my}" r="${20*k}" fill="#e5482d" opacity=".2"/><circle cx="${mx}" cy="${my}" r="${10*k}" fill="#e5482d" stroke="#fff" stroke-width="${3*k}"/>`}
+if(o.bus){const [bx,by]=busXY();s+=`<g id="${o.bus}" transform="translate(${bx} ${by})"><rect x="${-16*k}" y="${-13*k}" width="${32*k}" height="${26*k}" rx="${7*k}" fill="#2f5fe8" stroke="#fff" stroke-width="${3*k}"/><path d="M${-8*k} ${-3*k}h${16*k}M${-7*k} ${6*k}v${2*k}M${7*k} ${6*k}v${2*k}" stroke="#fff" stroke-width="${2.4*k}"/></g>`}
+return s+'</svg>'}
+const VB_RIDER=[200,300,440,310],VB_DRIVER=[250,250,720,430];
+
+/* ---------- rider ---------- */
+function thread(){const p=threadPos();const f=[0,SEG[1]/TOT,(SEG[1]+SEG[2])/TOT,1];return `<div class="thread" aria-hidden="true"><div class="done" id="thD" style="width:${p*100}%"></div>
+${f.map((x,k)=>`<span class="dot ${k===RS()?'me':''}" style="left:${x*100}%"></span>`).join('')}<span class="bus" id="thB" style="left:${p*100}%">${I('bus')}</span></div>`}
+function etaInfo(){const r=S.r,d=S.d;
+ if(r.boarded){const s=etaTo(3);return {lbl:t('etaFab'),n:Math.ceil(s/60),at:fmtC(S.t+s),line:d.phase==='done'?t('arrivedFab'):t('onBoard')}}
+ const s=etaTo(RS());const atStop=d.phase==='stopped'&&d.i===RS();
+ return {lbl:t('etaPre'),n:Math.ceil(s/60),at:fmtC(S.t+s),line:d.phase==='pre'?t('preDep'):atStop?t('atStopR'):t('notPassed')}}
+function rHome(){const r=S.r,d=S.d,h=r.hold,on=r.status==='coming',off=r.status==='off',lk=locked(),bd=r.boarded;
+const passed=d.i>RS()||d.phase==='done';
+const hDis=r.holdUsed||off||bd||passed;const hSub=r.holdUsed?t('holdUsed'):off?t('holdOff'):passed?t('holdGone'):t('holdSub');
+const e=etaInfo();let ban='';
+if(r.status==='taxi')ban+=`<div class="banner y">${I('warn')}${t('txBan')}</div>`;
+else if(bd&&frozen())ban+=`<div class="banner y">${I('warn')}${t('nEmgS')}</div>`;
+else if(bd)ban+=`<div class="banner t">${I('check')}${d.phase==='done'?t('arrivedFab'):t('boardedBan')}</div>`;
+else if(off)ban+=`<div class="banner o col"><span class="h">${I('nop')}${t('offBan')}</span><span class="s2">${lk?t('offLocked'):t('offEdit')}</span>${lk?'':`<button class="undo2" data-a="r-undo">${t('undo')}</button>`}</div>`;
+else{
+ if(h.st==='sent')ban+=`<div class="banner t">${I('clock')}${t('hSend')}</div>`;
+ else if(h.st==='ack')ban+=`<div class="banner t col"><span class="h">${I('check')}${t('hAck').replace('✓ ','')}</span><span class="s2">${t('hAckS')}</span></div>`;
+ else if(h.st==='active')ban+=`<div class="banner y">${I('clock')}<span id="hBanT">${t('hActive',fmt(60-(S.t-h.at)))}</span></div>`;
+ else if(h.st==='missed')ban+=`<div class="banner o">${I('warn')}${t('hMiss')}</div>`;
+ else if(on)ban+=`<div class="banner t">${I('check')}${t('onBan')}</div>`}
+if(!bd&&!off&&S.x.dl&&d.i<=RS())ban+=`<div class="banner y">${I('clock')}${t('nDelay2')} · ${t('nDelay2S')}</div>`;
+return `<div class="scr">
+<div class="top"><h1>${t('greet')}</h1><div class="sub">${t('lineSh')}</div></div>
+<div class="card stoprow">${I('pin')}<div style="flex:1"><div class="sub">${t('yourStop')}</div><div class="nm">${nm(ST[RS()])}${r.stop!=null&&r.stop!==1?` <span class="chip">${t('todayOnly')}</span>`:''}</div></div>${bd||passed||lk?'':`<button class="link" data-a="r-stop">${t('change')}</button>`}</div>
+<button class="card eta" data-a="r-track" aria-label="${t('live')}"><div class="sub">${e.lbl}</div>
+<div class="big"><span id="etaN">${e.n}</span><small>${t('min')}</small> <small style="font-weight:500;color:var(--mut)">${t('etaPost')}</small></div>
+<div class="at" id="etaAt">${bd?'':t('etaAt',e.at)}</div>
+${thread()}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="ok" id="etaLine">${I('check')}${e.line}</span><span class="link" style="display:flex;align-items:center;white-space:nowrap">${t('live')}${I('chev')}</span></div></button>
+${ban}
+${bd||passed||d.phase==='done'||h.st==='missed'||(off&&lk)||r.status==='taxi'?rAfter():`<div style="margin-top:auto;display:flex;flex-direction:column;gap:12px">
+<button class="big-btn ${on||bd?'on':''}" data-a="r-coming" aria-pressed="${on}" ${bd||passed||(off&&lk)?'disabled':''}>${on||bd?t('comingOn'):t('coming')}</button>
+<div class="row2"><button class="sec-btn" data-a="r-nt" ${off||bd||passed?'disabled':''}>${t('notToday')}</button>
+<button class="sec-btn" data-a="r-hold" ${hDis?'disabled':''}>${t('hold')}<small>(${hSub})</small></button></div></div>`}</div>${rNav('home')}`}
+function rAfter(){const r=S.r,d=S.d;
+ if(r.status==='taxi')return `<div class="card ride" style="margin-top:auto"><div class="sub">${t('txCardT')}</div><b>${t('txCardB')}</b><div class="sub">${t('txCardS')}</div></div>`;
+ if(r.boarded&&d.phase!=='done'){const rows=[1,2,3].filter(k=>k>RS()).filter(k=>d.i<=k&&!(d.i===k&&d.phase==='stopped'&&k===3)).map(k=>`<li><span class="tt">${fmtC(S.t+etaTo(k))}</span>${esc(nm(ST[k]))}</li>`).join('');const m=Math.max(0,Math.round((8*3600-(S.t+etaTo(3)))/60));
+  return `<div class="card ride" style="margin-top:auto"><div class="sub">${t('rideT')}</div><ol>${rows}</ol><div class="ok">${I('clock')}${t('rideShift',m)}</div></div>`}
+ return `<div class="card ride" style="margin-top:auto"><div class="sub">${t('tmrT')}</div><b>${t('tmrS')}</b><div class="sub">${t('tmrN')}</div></div>`}
+function rNav(c){const un=S.r.notifs.length-S.r.seen;return `<nav class="nav"><button data-a="r-home" ${c==='home'?'aria-current="page"':''}>${I('home')}${t('navHome')}</button>
+<button data-a="r-notifs" ${c==='notifs'?'aria-current="page"':''}>${I('bell')}${t('navNot')}${un>0?`<span class="bd">${un}</span>`:''}</button><button data-a="r-settings" ${c==='settings'?'aria-current="page"':''}>${I('gear')}${t('navSet')}</button></nav>`}
+function rTrack(){const r=S.r,e=etaInfo();return `<div class="scr"><button class="back" data-a="r-home">${I('back')}${t('navHome')}</button>
+<h1 style="margin:0;font-size:22px">${t('trTitle')}</h1>
+<div class="mapw mapcard">${mapSVG({vb:VB_RIDER,lines:['3'],hl:'3',me:true,bus:'busR',aria:t('trTitle')})}</div>
+<div class="card"><div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap"><span class="eta"><span class="big"><span id="etaT">${e.n}</span><small>${t('min')}</small></span></span><span style="font-size:18px;font-weight:700" id="etaAt2">${e.at}</span>
+${r.status==='coming'||r.boarded?`<span class="chip" style="background:#dff2ef;color:#0a5754;margin-inline-start:auto">${t('comingOn')}</span>`:''}</div>
+<div class="ok" style="margin-top:6px" id="etaLine2">${I('check')}${e.line}</div><div class="sub" style="display:flex;gap:6px;align-items:center;margin-top:6px">${I('clock')}${t('delay')}</div></div>
+<div class="card toggle"><span>${t('alert2')}</span><button class="sw" role="switch" aria-checked="${r.alert2}" data-a="r-alert2" aria-label="${t('alert2')}"></button></div>
+<div class="sub" style="text-align:center">${t('upd')}</div></div>${rNav('home')}`}
+function rSettings(){return `<div class="scr"><h1 style="margin:0;font-size:22px">${t('setTitle')}</h1>
+<div class="card"><div class="sub" style="margin-bottom:8px">${t('lang')}</div><div class="seg" style="display:inline-flex"><button data-a="lang" data-v="tr" aria-pressed="${S.lang==='tr'}">Türkçe</button><button data-a="lang" data-v="en" aria-pressed="${S.lang==='en'}">English</button></div></div>
+<div class="card list"><button class="x" data-a="ud">${t('setStop')}${I('chev')}</button><button class="x" data-a="ud">${t('setNot')}${I('chev')}</button><button class="x" data-a="ud" style="border:0">${t('setAcc')}${I('chev')}</button></div></div>${rNav('settings')}`}
+function rNotifs(){S.r.seen=S.r.notifs.length;return `<div class="scr"><h1 style="margin:0;font-size:22px">${t('notTitle')}</h1>
+<div class="card">${S.r.notifs.map(n=>`<div class="nl"><span class="ic ${n.c}">${I(n.ic)}</span><span style="flex:1"><b>${t(n.k)}</b><span class="sub">${t(n.s,...(n.a||[]))}</span></span><span class="sub">${n.tm}</span></div>`).join('')}</div></div>${rNav('notifs')}`}
+function paintRider(el){el.className='phone';const s=S.r.scr;el.innerHTML={stop:rStop,eve:rEve,home:rHome,track:rTrack,settings:rSettings,notifs:rNotifs,lock:rLock,chg:rChg,rc:rRc,taxi:rTaxi}[s]()}
+
+/* ---------- driver ---------- */
+function dPre(){const d=S.d;const m=Math.ceil((DEP-S.t)/60);
+const rows=ST.map((s,k)=>`<li><span class="tt">${s.at}</span><b>${esc(nm(s))}</b><span class="n">${k<3?t('expect',waitAt(k)):t('arrive')}</span></li>`).join('');
+return `<div class="pre"><div class="l"><div class="hi">${t('dHi')}</div><h2>${t('tripT')}</h2><div class="pl">${t('plate')}</div>
+<div class="dep">${I('clock')}${t('depAt').split(' · ')[0]}<small id="depIn">${m>0?t('depIn',m):t('depNow')}</small></div><div class="pl">${t('depAt').split(' · ')[1]}</div>
+<ol>${rows}</ol></div>
+<div class="mapw dk">${mapSVG({vb:VB_DRIVER,dark:true,lines:['3'],hl:'3',fit:'meet',aria:t('tripT')})}</div>
+<div class="ckbar"><button class="ib x" data-a="ud">${I('menu')}${t('menu')}</button><button class="go b" id="go" aria-label="${t('startTrip')}, ${t('press')}"><i class="fill"></i><span>${t('startTrip')}<small>${t('press')}</small></span></button><button class="ib x" data-a="ud">${I('sos')}${t('sos')}</button></div></div>`}
+function paintDriver(el){const d=S.d,c=S.c,h=S.r.hold;
+if(S.x.idle){el.className='tablet';el.innerHTML=dIdle();return}
+if(d.phase==='pre'){el.className='tablet';el.innerHTML=dPre();bindGo();return}
+if(d.phase==='done'){el.className='tablet';el.innerHTML=`<div class="ck" style="grid-template-rows:1fr auto"><div class="stopcard in"><div class="lbl">${nm(ST[3])}</div><div class="nm">${t('tripDone')}</div><div class="meta"><span>${t('tripSum',d.seats,fmtC(S.t))}</span></div></div><div class="ckbar"><button class="go g x" data-a="ud" style="min-height:84px"><span>${t('newTrip')}</span></button></div></div>`;return}
+const st=ST[d.i],w=waitAt(d.i),no=noAt(d.i),free=CAP-d.seats,last=d.i===ST.length-1,full=d.phase==='drive'&&w>0&&free===0;
+const late=d.i===RS()&&h.st==='active';
+let lbl,meta='',extra='',bar;const ready=d.phase==='stopped'&&!late&&S.t-d.dw>=25;
+if(d.phase==='drive'){
+ lbl=d.prog>=1?`<span class="in">${t('arrivedQ')}</span>`:`${t('next')} <span id="dEta">${t('inMin',Math.max(1,Math.ceil((1-d.prog)*segDur(d.i)/60)))}</span>`;
+ if(full){extra=`<div class="fullbox">${t('full')} ${CAP}/${CAP} · ${t('cont')}</div><div class="notif ${c.backup?'b':''}">${I(c.backup?'bus':'check')}${c.backup?t('backupOn'):t('fullSub',w)}</div>`;bar=['r',t('barFull')]}
+ else if(last){meta=`<span class="m">${t('lastStop')}</span>`;bar=null}
+ else{meta=`<span>${I('person')}${t('waiting',w)}</span>${no?`<span class="m">${I('nop')}${t('notComing',no)}</span>`:''}${d.i===1&&taxiOn()?`<span class="m">${t('dTaxi',S.c.tx.n)}</span>`:''}`;bar=null}
+}else{lbl=t('atStop');meta=`<span class="okc">${I('check')}${t('boarded',d.boarded)}</span>${d.left?`<span class="m">${t('toBackup',d.left)}</span>`:''}`;bar=late?['y',t('barWait')]:ready?['g',t('barGo')]:['n',t('barBoard')]}
+const chip=d.i===RS()&&(h.st==='sent'||h.st==='ack')?`<div class="hchip">${I('clock')}${t('holdReq')}</div>`:late?`<div class="hchip w">${I('clock')}<span id="dHold">${t('holdRun',fmt(60-(S.t-h.at)))}</span></div>`:'';
+const nx=ST[d.i+1];
+el.className='tablet'+(full?' full':'');
+el.innerHTML=`<div class="ck"><div class="hd"><span>${t('lineN',3)} · <span id="dClk">${fmtC(S.t)}</span></span><span class="seats ${free===0?'f':''}">${d.seats}/${CAP}<small>${t('seats')}</small></span></div>
+<div class="ckmid"><div class="stopcard ${d.slide?'in':''}"><div class="lbl">${lbl}</div><div class="nm">${esc(nm(st))}</div>${meta?`<div class="meta">${meta}</div>`:''}
+${chip}${extra}
+${nx&&!full?`<div class="then">${t('thenStop',esc(nm(nx)))}${S.x.dl&&d.phase==='drive'&&d.i<=S.x.dlSeg?` · <span class="dly">${t('dDelay',S.x.dl)}</span>`:''}</div>`:''}</div>
+<div class="mapw dk dmap">${mapSVG({vb:VB_DRIVER,dark:true,lines:['3'],hl:'3',fit:'meet',bus:'busD',me:true,meAt:ST[d.i].ll,aria:t('tripT')})}</div></div>
+<div class="ckbar"><button class="ib x" data-a="ud">${I('menu')}${t('menu')}</button><button class="ib" data-a="d-help">${I('help')}${t('helpB')}</button>
+${bar?`<div class="dbar ${bar[0]}" role="status"><span>${bar[1]}</span></div>`:'<div class="dsp"></div>'}
+<button class="ib" data-a="d-mute" aria-pressed="${!d.mute}">${I('spk')}${t('sound')}${d.mute?' ✕':''}</button><button class="ib sos" data-a="d-sos">${I('sos')}${t('sos')}</button></div>
+<div class="spk" id="spk">${I('spk')}<span></span></div>
+${frozen()?`<div class="emg"><b>${t('emgT')}</b><span>${t('emgS')}</span></div>`:''}${d.sosAsk?`<div class="help sosq"><div></div><div class="mid"><h2>${t('sosQ')}</h2><span>${t('sosQS')}</span></div><div class="ckbar"><button class="ib" data-a="d-sosx">${t('cancel')}</button><button class="go r" id="go"><i class="fill"></i><span>${t('sosGo')}<small>${t('press')}</small></span></button></div></div>`:''}
+${d.help?`<div class="help" role="dialog" aria-modal="true"><div class="hz" style="justify-content:flex-end"><span>${t('h2s')}</span>${t('h2')}<i>2</i></div>
+<div class="mid"><div class="hz"><i>1</i>${t('h1')}<span>${t('h1s')}</span></div></div>
+<div style="display:flex;flex-direction:column;gap:12px"><div class="hz"><i>3</i>${t('h3')}<span>${t('h3s')}</span></div><button class="okb" data-a="d-helpok">${t('helpOk')}</button></div></div>`:''}</div>`;
+d.slide=false;if(d.sosAsk)bindGo()}
+function bindGo(){const g=$('go');if(!g)return;let raf=0,t0=0;
+const tick=n=>{const p=Math.min(1,(n-t0)/700);g.style.setProperty('--p',p);if(p>=1){end();dPrimary();return}raf=requestAnimationFrame(tick)};
+const end=()=>{cancelAnimationFrame(raf);raf=0;g.style.setProperty('--p',0)};
+g.addEventListener('pointerdown',e=>{e.preventDefault();try{g.setPointerCapture(e.pointerId)}catch(_){}t0=performance.now();raf=requestAnimationFrame(tick)});
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>g.addEventListener(ev,()=>{if(raf)end()}));
+g.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat&&!raf){e.preventDefault();t0=performance.now();raf=requestAnimationFrame(tick)}});
+g.addEventListener('keyup',()=>{if(raf)end()})}
+
+/* ---------- actions (clicks and demo steps) ---------- */
+const A={
+'r-home'(){S.r.scr='home'},'r-settings'(){S.r.scr='settings'},'r-notifs'(){S.r.scr='notifs'},'r-track'(){S.r.scr='track';goal('track')},
+'r-coming'(){const r=S.r;if(r.boarded)return;if(r.status==='off'){A['r-undo']();return}
+ if(r.status!=='coming'){r.status='coming';goal('coming');buzz(40);rNotif('check','nOn','nOnS','t');log('lgOn');
+  if(S.role==='rider'){render();setTimeout(()=>{if(S.role==='rider'&&S.r.scr==='home'){A['r-track']();render()}},700);return 'stop'}return}
+ A['r-track']()},
+'r-nt'(){const r=S.r,h=r.hold;if(r.status==='off'||r.boarded||S.d.i>RS())return;r.prev=r.status;r.status='off';r.scr='home';
+ if(h.st==='sent'||h.st==='ack'||h.st==='active'){h.st='cancel';log('lgHoldX')}
+ rNotif('nop','nOff','nOffS','o');cFeed('nop','fOff');log('lgOff');toast(t('ntSent'))},
+'r-undo'(){const r=S.r;if(locked()||r.status!=='off')return;r.status=r.prev==='off'?null:r.prev;r.scr='home';goal('undo');cFeed('check','fUndo');log('lgUndo');toast(t('undone'))},
+'r-hold'(){const r=S.r,h=r.hold,d=S.d;if(r.holdUsed||r.status==='off'||r.boarded||d.i>RS())return;r.holdUsed=true;h.st='sent';h.req=S.t;if(!r.status)r.status='coming';cFeed('clock','fHold');log('lgHold');
+ setTimeout(()=>{if(holdAck())render()},800)},
+'r-alert2'(){S.r.alert2=!S.r.alert2},
+lang(v){S.lang=v},
+'d-mute'(){S.d.mute=!S.d.mute},'d-sos'(){if(!frozen())S.d.sosAsk=true},'d-sosx'(){S.d.sosAsk=false},
+'r-lockopen'(v){const n=S.r.lockN[+v];if(n){S.r.scr=n.go;n.read=true}},'r-chgok'(){S.r.scr=S.r.lockN.length?'lock':'home'},
+'r-rc'(v){S.r.rc=v;if(v==='yes')rollRider();else{S.r.boarded=false;if(S.d.seats>0)S.d.seats--;log('lgRcNo')}},'d-help'(){S.d.help=true},'d-helpok'(){S.d.help=false;S.d.helpSeen=true},
+'c-tab'(v){if(v==='rep'||v==='imp'){ud();return 'stop'}S.c.tab=v},
+'c-line'(v){const l=S.c.lines.find(l=>l.id===v);if(l.r>l.s)S.c.modal='lock';else{ud();return 'stop'}},
+'c-publish'(){const c=S.c;if(c.lines.some(l=>l.r>l.s))c.modal='lock';else{c.published=true;goal('pub');toast(t('pubOk'))}},
+'c-update'(){if(S.c.lines.some(l=>l.r>l.s))S.c.modal='lock';else{ud();return 'stop'}},
+'c-fix'(v){S.c.fix=v},'c-mclose'(){S.c.modal=null},
+'c-apply'(){const c=S.c;const L2=c.lines.find(l=>l.id==='2');L2.r=16;if(c.fix==='A')c.lines.push({id:'2B',r:3,s:14});else c.lines.find(l=>l.id==='4').r=16;c.modal=null;c.published=true;goal('pub');log('lgPub');toast(t('pubOk'))},
+'c-bk'(){S.c.modal='bk'},'c-bkpick'(v){S.c.bk=+v},
+'c-bkgo'(){const c=S.c;c.backup=c.bk===1?'34 SY 112':'34 SY 087';c.modal=null;log('lgBk');toast(t('assigned',c.backup))},
+'c-rline'(v){S.c.rollLine=v},
+'c-roll'(v,k){const c=S.c;c.roll[+k]=+v;if(c.roll.every(x=>x!==null)){goal('roll');log('lgRoll')}}
+};
+stage.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const a=b.dataset.a;
+if(a==='ud'){ud();return}
+const f=A[a];if(!f)return;if(f(b.dataset.v,b.dataset.k)==='stop')return;render()});
+
+/* ---------- demo view (scenarios live in scen.js) ---------- */
+function demoZoom(){const W=window.innerWidth-40;const k=Math.max(.42,Math.min(1.1,(W-316)/920));return {p:.75*k,d:.6*k,c:.49*k}}
+
+/* ---------- render ---------- */
+let lastV=-1;
+function render(){const R=S.role;
+if(R==='demo'){const z=demoZoom();
+ if(!$('dev-r')){stage.className='dm';stage.innerHTML=`<div id="cap" class="cap"></div><div class="dcol"><div><div class="dlab">${t('rider')}</div><div class="zw" id="zr"><div id="dev-r"></div></div></div></div>
+<div class="dcol"><div><div class="dlab">${t('driver')}</div><div class="zw" id="zd"><div id="dev-d"></div></div></div><div><div class="dlab">${t('coord')}</div><div class="zw" id="zc"><div id="dev-c"></div></div></div></div><aside class="scn" id="scn"></aside>`}
+ $('zr').style.zoom=z.p;$('zd').style.zoom=z.d;$('zc').style.zoom=z.c;
+ stage.querySelectorAll('.dlab').forEach((e,k)=>e.textContent=t(['rider','driver','coord'][k]));
+ paintRider($('dev-r'));paintDriver($('dev-d'));paintCoord($('dev-c'));
+ ['r','d','c'].forEach(k=>$('z'+k).parentElement.classList.toggle('focus',S.focus===k));paintScn()}
+else{const cls=R==='rider'?'':'fx';if(!$('dev')||stage.className!==cls){stage.className=cls;stage.innerHTML=cls?'<div id="zs"><div id="dev"></div></div>':'<div id="dev"></div>'}
+ ({rider:paintRider,driver:paintDriver,coord:paintCoord})[R]($('dev'));fitZoom()}
+lastV=S.v;renderBar()}
+function renderBar(){$('roles').innerHTML=[['rider','yolcu'],['driver','sofor'],['coord','koordinator'],['demo','demo']].map(([k,h])=>`<button data-role="${k}" data-h="${h}" aria-pressed="${S.role===k}">${t(k)}</button>`).join('');
+$('langs').innerHTML=['tr','en'].map(l=>`<button data-lang="${l}" aria-pressed="${S.lang===l}">${l.toUpperCase()}</button>`).join('');
+$('clkBox').innerHTML=`<span class="tm" id="clk">${fmtC(S.t)}</span><button data-clk="run" aria-label="${S.run?'pause':'play'}">${I(S.run?'pause':'play')}</button>${SPEEDS.map((s,k)=>`<button data-clk="spd" data-v="${k}" aria-pressed="${S.spd===k}">${s}×</button>`).join('')}<button data-clk="skip" title="skip">${I('skip')}</button>`;
+document.documentElement.lang=S.lang;$('obsBtn').textContent=ot('obs');$('resetBtn').textContent=ot('reset');renderObs()}
+$('fac').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+if(b.dataset.role){setRole(b.dataset.role);try{history.replaceState(null,'','#'+b.dataset.h)}catch(_){}render()}
+if(b.dataset.lang){S.lang=b.dataset.lang;render()}
+if(b.dataset.clk==='run'){S.run=!S.run;renderBar()}
+if(b.dataset.clk==='spd'){S.spd=+b.dataset.v;renderBar()}
+if(b.dataset.clk==='skip'){skipNext()}});
+function setRole(r){const was=S.role;S.role=r;if(r==='demo'){if(was!=='demo'){S.run=false;S.spd=1;loadScenario(S.sc||'B')}}else if(was==='demo'){S.run=true;S.spd=0;S={...S,...fresh()}}}
+$('resetBtn').onclick=()=>{if(S.role==='demo')loadScenario(S.sc);else S={...S,...fresh()};render();toast('↺')};
+$('obsBtn').onclick=()=>{$('obs').classList.toggle('show');renderObs()};
+$('udOk').onclick=()=>$('ud').classList.remove('show');
+function fitZoom(){const z=$('zs');if(!z)return;const [bw,bh]=S.role==='driver'?[1008,640]:[1200,760];z.style.zoom=Math.max(.3,Math.min(1.15,(window.innerWidth-24)/bw,(window.innerHeight-72)/bh))}
+window.addEventListener('resize',()=>{fitZoom();if(S.role==='demo'){const z=demoZoom();$('zr').style.zoom=z.p;$('zd').style.zoom=z.d;$('zc').style.zoom=z.c}});
+
+/* ---------- live updates (between full renders) ---------- */
+function setT(id,v){const e=$(id);if(e&&e.textContent!==v)e.textContent=v}
+function live(){setT('clk',fmtC(S.t));setT('dClk',fmtC(S.t));setT('cClk',fmtC(S.t));
+['1','2','3','4'].forEach(k=>{const g=$('bc'+k);if(g){const [x,y]=lineXY(k);g.setAttribute('transform',`translate(${x} ${y})`)}const ls=lineState(k);setT('lst'+k,lineText(ls));setT('lsc'+k,ls.seats+'/'+ls.cap);const ch=lineChip(ls),ce=$('lch'+k);if(ce){ce.textContent=ch[1];ce.className='lchip '+ch[0]}const sb=$('lsb'+k);if(sb){sb.style.width=ls.seats/ls.cap*100+'%';sb.style.background=ls.full?'var(--red)':LINES[k].c}});
+
+const r=S.r,d=S.d,h=r.hold;
+if($('etaN')||$('etaT')){const e=etaInfo();setT('etaN',String(e.n));setT('etaT',String(e.n));if(!r.boarded)setT('etaAt',t('etaAt',e.at));setT('etaAt2',e.at)}
+const p=threadPos();const b=$('thB'),dn=$('thD');if(b)b.style.left=p*100+'%';if(dn)dn.style.width=p*100+'%';
+['busR','busD'].forEach(id=>{const bg=$(id);if(bg){const [x,y]=busXY();bg.setAttribute('transform',`translate(${x} ${y})`)}});
+if(h.st==='active'){setT('hBanT',t('hActive',fmt(60-(S.t-h.at))));setT('dHold',t('holdRun',fmt(60-(S.t-h.at))))}
+const de=$('dEta');if(de&&d.phase==='drive')de.textContent=t('inMin',Math.max(1,Math.ceil((1-d.prog)*segDur(d.i)/60)));
+const di=$('depIn');if(di){const m=Math.ceil((DEP-S.t)/60);di.textContent=m>0?t('depIn',m):t('depNow')}
+const sp=$('spk');if(sp){const on=d.spk&&performance.now()-d.spkAt<3200;sp.classList.toggle('on',!!on);if(on)sp.querySelector('span').textContent=d.spk}
+const o=$('obClk');if(o&&OB.cur)o.textContent=((performance.now()-OB.cur.start)/1000).toFixed(1)+' '+ot('sec')}
+let lastTick=performance.now(),tickKey='';
+setInterval(()=>{const now=performance.now(),dt=(now-lastTick)/1000;lastTick=now;
+ const g=$('go');const pressing=g&&+getComputedStyle(g).getPropertyValue('--p')>0;
+ if(S.run)advance(dt*SPEEDS[S.spd]);
+ const key=['1','2','4'].map(k=>lineState(k).ph).join()+rollReady()+(S.t>=DL2)+(S.d.phase==='stopped'&&S.t-S.d.dw>=25);if(key!==tickKey){tickKey=key;bump()}
+ if(S.v!==lastV&&!pressing)render();else live()},150);
+
+/* ---------- observer panel (facilitator only) ---------- */
+function renderObs(){const o=$('obs');if(!o.classList.contains('show'))return;
+const L2=S.lang==='en';
+o.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><h3>${ot('title')}</h3><button class="fbtn" id="obClose">${ot('close')}</button></div>
+<div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin-bottom:10px"><input id="obPid" placeholder="${ot('pid')}" value="${esc(OB.pid)}"><label><input type="checkbox" id="obPilot" ${OB.pilot?'checked':''} style="width:auto"> ${ot('pilot')}</label></div>
+${TASKS.map(k=>`<div class="tk"><b>${k.id} · ${L2?k.lvlEn:k.lvl} · ${t(k.role)}</b><p>${esc(L2?k.en:k.txt)}</p><div class="r">${OB.cur&&OB.cur.id===k.id?`<button data-ob="ok">${ot('done')}</button><button data-ob="fail">${ot('fail')}</button><span class="clk" id="obClk">0.0 ${ot('sec')}</span>`:`<button data-ob="start" data-v="${k.id}" ${OB.cur?'disabled':''}>${ot('start')}</button>`}</div></div>`).join('')}
+<p class="sub" style="color:inherit;opacity:.75">${ot('help')}</p>
+<h3>${ot('logs')}</h3><table><tr><th>${ot('code')}</th><th>${ot('type')}</th><th>${ot('task')}</th><th>${ot('act')}</th><th>${ot('est')}</th><th>${ot('succ')}</th><th>${ot('ud')}</th></tr>
+${OB.rows.map((r,i)=>`<tr><td>${esc(r.pid)}</td><td>${r.pilot==='pilot'?ot('pilotV'):ot('testV')}</td><td>${r.task}</td><td>${r.sec}</td><td><input data-est="${i}" value="${esc(r.est)}" inputmode="decimal" style="width:64px;padding:2px 4px"></td><td>${r.ok==='yes'?ot('yes'):ot('no')}</td><td>${r.ud}</td></tr>`).join('')}</table>
+<p style="font-size:12px;opacity:.7">${ot('udNote')}</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="fbtn" id="obCopy">${ot('copy')}</button><button class="fbtn" id="obClear">${ot('clear')}</button></div>
+<textarea id="obCsv" rows="5" style="margin-top:8px;font-size:12px" readonly></textarea>`;
+$('obCsv').value=csv();
+$('obClose').onclick=()=>o.classList.remove('show');
+$('obPid').oninput=e=>{OB.pid=e.target.value;saveOB()};$('obPilot').onchange=e=>{OB.pilot=e.target.checked;saveOB()};
+o.querySelectorAll('[data-est]').forEach(inp=>inp.oninput=()=>{OB.rows[+inp.dataset.est].est=inp.value;saveOB();$('obCsv').value=csv()});
+o.querySelectorAll('[data-ob]').forEach(b=>b.onclick=()=>{const k=b.dataset.ob;if(k==='start')startTask(b.dataset.v);if(k==='ok')stopTask(true);if(k==='fail')stopTask(false)});
+$('obCopy').onclick=()=>{const tx=$('obCsv');try{navigator.clipboard.writeText(tx.value).then(()=>toast(ot('copied')),()=>{tx.select();toast(ot('sel'))})}catch(e){tx.select()}};
+$('obClear').onclick=()=>{if(o.dataset.c==='1'){OB.rows=[];saveOB();o.dataset.c='';renderObs()}else{o.dataset.c='1';toast(ot('again'))}}}
+const csv=()=>'participant,type,task,actual_s,estimate_s,success,ud\n'+OB.rows.map(r=>[r.pid,r.pilot,r.task,r.sec,r.est,r.ok,r.ud].join(',')).join('\n');
+
+
+/* ---------- coordinator ---------- */
+const DURS={'1':35*60,'2':37*60,'4':31*60},DL2=7*3600+8*60;
+const tsec=s=>{const [h,m]=s.split(':').map(Number);return h*3600+m*60};
+function lineState(id){const L=LINES[id];
+ if(id==='3'){const d=S.d;const ph=d.phase==='pre'?'pre':d.phase==='done'?'done':'drive';const at=ph==='done'?(d.doneAt||S.t):S.t+etaTo(3);return {ph,seats:d.seats,cap:CAP,arr:fmtC(at),full:d.seats>=CAP&&ph==='drive',dl:ph==='pre'?0:Math.max(0,Math.round((at-tsec('07:38'))/60))}}
+ const f=(S.t-DEP)/DURS[id],ph=f<=0?'pre':f>=1?'done':'drive';
+ const seats=L.times.reduce((a,tm,k)=>a+(S.t>=tsec(tm)?L.cnt[k]:0),0);
+ const dl=id==='2'&&S.t>=DL2?4:0;return {ph,seats,cap:L.cap,arr:fmtC(tsec(L.arr)+dl*60),full:false,dl}}
+function lineXY(id){if(id==='3')return busXY();const L=LINES[id];const f=Math.max(0,Math.min(1,(S.t-DEP)/DURS[id]));return along(L.path,f)}
+const rollReady=()=>S.t>=DEP+DURS['1'];
+function cBells(){const c=S.c;return (c.alert&&!c.backup?1:0)+(S.x.emg&&!S.x.emg.done?1:0)+(S.x.dl?1:0)+(c.tx&&c.tx.st==='open'?1:0)}
+
+/* evening plan geometry: the chosen fix changes the routes */
+function eveLines(){return eveLinesFor(S.c.applied)}
+
+function paintCoord(el){const c=S.c;el.className='desk';
+const nav=[['live','map','cLive'],['lines','list','cLines'],['plan','cal','cPlan'],['roll','users','tRoll'],['hist','chart','cHist']];
+const b=cBells();
+const views={live:cLive,lines:cLinesV,plan:cPlanV,roll:cRollV,hist:cHistV};
+el.innerHTML=`<div class="chrome"><i></i><i></i><i></i><span>panel.servissync.com</span></div>
+<div class="ch"><h1>${t('cTitle')}</h1><span class="sub"><span id="cClk">${fmtC(S.t)}</span> · ${t(S.t<12*3600?'shiftM':'shiftE')}</span><span class="sp"></span>
+<button class="bell" data-a="c-tab" data-v="live" title="${t('cNot')}">${I('bell')}${b?`<span class="bd">${b}</span>`:''}</button></div>
+<div class="cwrap"><nav class="cnav">${nav.map(([k,i,l])=>`<button data-a="c-tab" data-v="${k}" ${c.tab===k?'aria-current="page"':''}>${I(i)}<span>${t(l)}</span></button>`).join('')}</nav>
+<div class="cview">${views[c.tab]()}</div></div>${c.modal?cModal():''}`}
+
+/* live */
+function lineChip(s){return s.ph==='pre'?['n',t('lDepot')]:s.ph==='done'?['t',t('lDone')]:s.full?['r',t('lFull')]:s.dl>=3?['y',t('lDelay',s.dl)]:['g',t('lOnTime')]}
+function lineText(s){return s.ph==='pre'?t('sDep'):s.ph==='done'?t('sDone',s.arr):t('sArr',s.arr)}
+function cLive(){const st={};['1','2','3','4'].forEach(k=>st[k]=lineState(k));
+return `<div class="lstrip">${['1','2','3','4'].map(k=>{const s=st[k],ch=lineChip(s);return `<button class="lcard" data-a="c-lsel" data-v="${k}"><span class="lt"><i style="background:${LINES[k].c}"></i><b>${t('lineN',k)}</b><span class="lchip ${ch[0]}" id="lch${k}">${ch[1]}</span></span><span class="ls" id="lst${k}">${lineText(s)}</span><span class="lo"><span class="mb"><i id="lsb${k}" style="width:${s.seats/s.cap*100}%;background:${s.full?'var(--red)':LINES[k].c}"></i></span><b id="lsc${k}">${s.seats}/${s.cap}</b></span></button>`}).join('')}</div>
+<div class="lv"><div class="mapw cmap">${mapSVG({vb:[0,0,1000,694],lines:['1','2','3','4'],fleet:true,labels:true,aria:t('cLive')})}</div>${cNotifs()}</div>`}
+function cNotifs(){const c=S.c;let h=cEmgCard()+cTaxiCard();
+if(c.alert)h+=`<div class="nc g"><span class="h">${I('bus')}<span>${t('bkAuto',c.backup||'34 SY 112')}<span class="sub" style="display:block;font-weight:500">${t('bkAutoS',c.alertN)}</span></span></span></div>`;
+h+=cDelayCard();
+if(S.t>=DL2&&lineState('2').ph==='drive')h+=`<div class="nc y"><span class="h">${I('clock')}<span>${t('dl2')}<span class="sub" style="display:block;font-weight:500">${t('dl2S')}</span></span></span></div>`;
+
+return `<div class="ntc nside"><h3>${I('bell')}${t('cNot')}</h3>${h||`<div class="sub">${t('noNotes')}</div>`}</div>`}
+
+/* lines */
+function cLinesV(){const c=S.c,k=c.lineSel,L=LINES[k],s=lineState(k);
+const off=k==='3'?[noAt(0),noAt(1),noAt(2)]:L.cnt.map((_,j)=>j===1?1:0);
+const xs=L.path.map(p=>PRJ(p)[0]),ys=L.path.map(p=>PRJ(p)[1]);const pad=60;const x0=Math.min(...xs)-pad,y0=Math.min(...ys)-pad,w=Math.max(...xs)-x0+pad,h=Math.max(...ys)-y0+pad;
+return `<div class="lsplit"><div class="llist">${['1','2','3','4'].map(j=>`<button data-a="c-lsel" data-v="${j}" aria-current="${j===k}"><i style="background:${LINES[j].c}"></i><b>${t('lineN',j)}</b><span class="sub">${LINES[j].stops[0][0]} → Tuzla OSB</span></button>`).join('')}</div>
+<div class="ldet"><div class="ldh"><h2><i style="background:${L.c}"></i>${t('lineN',k)}</h2><span class="chip">${s.ph==='pre'?t('stPre'):s.ph==='done'?t('stDone',s.arr):t('stDrive',s.arr)}</span></div>
+<div class="lgrid"><div class="mapw lmap">${mapSVG({vb:[x0,y0,w,h],lines:['1','2','3','4'],hl:k,fleet:true,fit:'meet',aria:t('lineN',k)})}</div>
+<div><table class="cmp"><tr><th>${t('colTime')}</th><th>${t('colStop')}</th><th class="n">${t('colReg')}</th><th class="n">${t('colOff')}</th></tr>
+${L.stops.map((st,j)=>`<tr><td>${L.times[j]}</td><td><b>${esc(st[0])}</b></td><td class="n">${L.cnt[j]+off[j]}</td><td class="n ${off[j]?'red':''}">${off[j]||'–'}</td></tr>`).join('')}
+<tr><td>${L.arr}</td><td><b>Tuzla OSB</b></td><td></td><td></td></tr></table>
+<div class="meta2"><span>${I('bus')}${t('vehicle')}: <b>${L.plate}</b> · ${t('seatsN',L.cap)}</span><span>${I('person')}${t('driverL')}: <b>${L.drv}</b></span></div></div></div></div></div>`}
+
+/* planning (evening list) */
+function cPlanV(){const c=S.c;const seg=`<div class="seg pm"><button data-a="c-pmode" data-v="eve" aria-pressed="${c.pmode!=='new'}">${t('pmEve')}</button><button data-a="c-pmode" data-v="new" aria-pressed="${c.pmode==='new'}">${t('pmNew')}</button></div>`;
+if(c.pmode==='new')return seg+cNewPlan();const EL=eveLines();const ids=Object.keys(EL).filter(k=>c.lines.some(l=>l.id===k));
+const cards=c.lines.map(l=>{const p=Math.round(l.r/l.s*100);const o=p>100;return `<button class="lc ${o?'over':''}" data-a="c-line" data-v="${l.id}"><b><i class="ld" style="background:${(EL[l.id]||{}).c||'#999'}"></i>${l.id==='2B'?t('newLine'):t('lineN',l.id)}</b><span class="pc">%${p}</span>
+<span class="mb"><i style="width:${Math.min(100,p)}%"></i></span><span class="sub">${t('rs',l.r,l.s)}</span>${o?`<span class="w">${I('warn')}${t('over')}</span>`:''}</button>`}).join('');
+const over=c.lines.find(l=>l.r>l.s);
+return seg+`<div class="phd"><div><h2>${t('planT')}</h2><span class="sub">${t('planS')}</span></div><div class="cact"><button class="gbtn" data-a="c-update">${t('update')}</button><button class="pbtn" data-a="c-publish">${t('publish')}</button></div></div>
+${c.published?`<div class="pubok">${I('check')} ${t('pubOk')} · ${t('pubS',c.lines.length,c.lines.reduce((a,l)=>a+l.r,0))}</div>`:''}
+<div class="pgrid"><div class="lines">${cards}</div><div class="mapw pmap">${mapSVG({vb:[0,0,1000,694],lines:ids,defs:EL,hl:over?over.id:null,aria:t('planT')})}</div></div>`}
+
+/* roll call */
+function rollStats(){const d=S.d,r=S.r;const rows=[];
+ ['1','2','3','4'].forEach(k=>{const ls=lineState(k);if(ls.ph==='pre')return;
+  let tot=ls.seats,ph=0,un=0;
+  if(k==='1'){ph=ls.ph==='done'?1:0;un=ls.ph==='done'?1:0}
+  if(k==='3'&&S.x.f&&d.i>=2){if(r.rc==='yes')ph=1;else if(!r.rc)un=1}
+  rows.push([k,tot,tot-ph-un,ph,un,ls.ph])});return rows}
+function cRollV(){const rows=rollStats();const sum=rows.reduce((a,r)=>[a[0]+r[1],a[1]+r[2],a[2]+r[3],a[3]+r[4]],[0,0,0,0]);
+ return `<div class="phd"><div><h2>${t('tRoll')}</h2><span class="sub">${t('rfS2')}</span></div></div>
+${rows.length?`<div class="tiles t4"><div><b>${sum[0]}</b><span>${t('rfTot')}</span></div><div><b>${sum[1]}</b><span>${t('rfByCard')}</span></div><div><b>${sum[2]}</b><span>${t('rfByPhone')}</span></div><div><b>${sum[3]}</b><span>${t('rfUnk')}</span></div></div>
+<table class="cmp np"><tr><th>${t('line')}</th><th class="n">${t('rfTot')}</th><th class="n">${t('rfByCard')}</th><th class="n">${t('rfByPhone')}</th><th class="n">${t('rfUnk')}</th></tr>
+${rows.map(r=>`<tr><td><i class="ld" style="background:${LINES[r[0]].c}"></i>${t('lineN',r[0])} <span class="sub">${r[5]==='done'?t('lDone'):t('onRoad')}</span></td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td><td class="n">${r[4]||'–'}</td></tr>`).join('')}</table>
+<div class="sub">${t('rfNote')}</div>`:`<div class="npe">${I('users')}<b>${t('rfNone')}</b></div>`}`}
+
+/* history */
+function cHistV(){const c=S.c,k=c.histSel,H=HIST[k];const wk=t('wk');const mx=140;
+const bars=H.occ.map((v,j)=>`<div class="hb"><span class="hv ${v>100?'red':''}">%${v}</span><i style="height:${v/mx*100}%;background:${v>100?'var(--red)':LINES[k].c}"></i><span class="hl">${wk[j]}</span></div>`).join('');
+const rows=['1','2','3','4'].map(j=>{const h=HIST[j],last=h.occ[5],d=h.occ[5]-h.occ[2];return `<button data-a="c-hsel" data-v="${j}" aria-current="${j===k}"><i style="background:${LINES[j].c}"></i><b>${t('lineN',j)}</b><svg viewBox="0 0 60 20" class="spk2"><polyline points="${h.occ.map((v,i)=>`${i*12},${20-(v-60)/65*20}`).join(' ')}" fill="none" stroke="${last>100?'#d92d20':LINES[j].c}" stroke-width="2"/></svg><span class="${last>100?'red':''}">%${last}</span><span class="sub">${d>0?'+':''}${d}</span></button>`}).join('');
+return `<div class="phd"><div><h2>${t('histT')}</h2><span class="sub">${t('histNote')}</span></div></div>
+<div class="hgrid"><div class="hlist"><div class="hhead"><span></span><span>${t('line')}</span><span></span><span>${t('colOcc')}</span><span>${t('wk6')}</span></div>${rows}</div>
+<div class="hdet"><h3><i style="background:${LINES[k].c}"></i>${t('lineN',k)} · ${t('colOcc')}</h3>
+<span class="sub capk"><i></i>%100 ${t('cap100')}</span><div class="hchart"><div class="cap" style="bottom:${100/mx*100}%"></div>${bars}</div>
+<div class="tiles"><div><b>%${H.ot}</b><span>${t('colOnTime')}</span></div><div><b>${H.dl} ${t('minU')}</b><span>${t('colDelay')}</span></div><div><b>${H.no}</b><span>${t('colNo')}</span></div><div><b>${H.hold}</b><span>${t('colHold')}</span></div></div>
+${k==='2'?`<div class="ins">${I('warn')}<div><b>${t('insT')}</b><span>${t('insS')}</span></div><button class="pbtn" data-a="c-insight">${t('insBtn')}</button></div>`:''}</div></div>`}
+
+function cModal(){const c=S.c;const l2=c.lines.find(l=>l.id==='2');
+if(c.modal==='lock'){const rows=c.fix==='A'?[[t('lineN',2),'19 / 16 · %119','16 / 16 · %100'],[t('newLine'),'—','3 / 14 · %21']]:[[t('lineN',2),'19 / 16 · %119','16 / 16 · %100'],[t('lineN',4),'13 / 16 · %81','16 / 16 · %100']];
+const vb=[40,130,520,400];
+return `<div class="modal"><div class="mbox wide" role="dialog" aria-modal="true"><h2 class="red">${I('warn')}${t('lockT')}</h2><div>${t('lockS',l2.r,l2.s)}</div>
+<div class="ba"><figure><figcaption>${t('before')}</figcaption><div class="mapw">${mapSVG({vb,lines:['1','2','3','4'],hl:'2',aria:t('before')})}</div></figure><figure><figcaption>${t('after')} · ${t('fix'+c.fix)}</figcaption><div class="mapw">${mapSVG({vb,lines:Object.keys(eveLinesFor(c.fix)),defs:eveLinesFor(c.fix),hl:c.fix==='A'?'2B':'4',aria:t('after')})}</div></figure></div>
+${['B','A'].map(k=>`<button class="opt ${c.fix===k?'sel':''}" data-a="c-fix" data-v="${k}" aria-pressed="${c.fix===k}"><span class="rad"></span><span><b>${t('fix'+k)}${k==='B'?`<span class="rec">${t('rec')}</span>`:''}</b><span class="sub">${t('fix'+k+'s')}</span></span></button>`).join('')}
+<table class="cmp"><tr><th>${t('line')}</th><th class="n">${t('before')}</th><th class="n">${t('after')}</th></tr>${rows.map(r=>`<tr><td>${r[0]}</td><td class="n ${r[1].includes('119')?'red':''}">${r[1]}</td><td class="n">${r[2]}</td></tr>`).join('')}</table>
+<div class="cact"><button class="gbtn" data-a="c-mclose">${t('cancel')}</button><button class="pbtn" data-a="c-apply">${t('applyPub')}</button></div></div></div>`}
+if(c.modal==='bk')return `<div class="modal"><div class="mbox" role="dialog" aria-modal="true"><h2>${I('bus')}${t('bkT')}</h2><div>${t('bkS',c.alertN)}</div>
+${[1,2].map(k=>`<button class="opt ${c.bk===k?'sel':''}" data-a="c-bkpick" data-v="${k}" aria-pressed="${c.bk===k}"><span class="rad"></span><span><b>${t('bk'+k)}${k===1?`<span class="rec">${t('rec')}</span>`:''}</b><span class="sub">${t('bk'+k+'s')}</span></span></button>`).join('')}
+<div class="cact"><button class="gbtn" data-a="c-mclose">${t('cancel')}</button><button class="pbtn" data-a="c-bkgo">${t('bkGo')}</button></div></div></div>`;
+return ''}
+
+function cFeed(ic,k,a){S.c.feed.unshift({ic,k,a,tm:fmtC(S.t)})}
+Object.assign(A,{
+'c-tab'(v){S.c.tab=v},
+'c-lsel'(v){S.c.tab='lines';S.c.lineSel=v},
+'c-hsel'(v){S.c.histSel=v},
+'c-insight'(){S.c.tab='plan';S.c.fix='B';S.c.modal='lock'},
+'c-apply'(){const c=S.c;const L2=c.lines.find(l=>l.id==='2');L2.r=16;if(c.fix==='A')c.lines.push({id:'2B',r:3,s:14});else c.lines.find(l=>l.id==='4').r=16;c.applied=c.fix;c.modal=null;c.published=true;goal('pub');log('lgPub');lockPush('nChgD','nChgDS','chg',{k:'D'+c.fix});toast(t('pubOk'))}});
+
+/* ---------- extra screens for the scenarios ---------- */
+function lockPush(k,s,go,chg){S.r.lockN.unshift({k,s,tm:fmtC(S.t),go});if(chg)S.r.chg=chg;bump()}
+function morningDone(){Object.assign(S.d,{phase:'done',i:3,seats:16,doneAt:7*3600+38*60,helpSeen:true});S.r.boarded=true;S.r.status='coming'}
+
+/* rider: lock screen, plan/route change detail, roll-call question */
+function rLock(){const r=S.r;
+return `<div class="lock"><div class="ldt">${t('lockDate')}</div><div class="lclk" id="lclk">${fmtC(S.t)}</div>
+<div class="lns">${r.lockN.length?r.lockN.map((n,k)=>`<button class="lnc" data-a="r-lockopen" data-v="${k}"><span class="app">${I('bus')}ServisSync<em>${n.tm}</em></span><b>${t(n.k)}</b><span>${t(n.s)}</span></button>`).join(''):''}</div><div class="lhint">${r.lockN.length?t('lockTap'):''}</div></div>`}
+function rChg(){const c=S.r.chg||{k:'A'};const D=c.k[0]==='D',fa=c.k==='DA';
+const defs=D?eveLinesFor(fa?'A':'B'):LINES,hl=D?(fa?'2B':'4'):'3',me=D?[29.095,40.953]:ST[1].ll;
+const L=defs[hl],xs=L.path.map(p=>PRJ(p)[0]),ys=L.path.map(p=>PRJ(p)[1]);const x0=Math.min(...xs)-50,y0=Math.min(...ys)-50;
+const rows=D?[[t('chgOld'),t('chgDOld'),'o'],[t('chgNew'),t(fa?'chgDNewA':'chgDNew'),'t']]:[[t('chgMorning'),t('chgAM'),'t'],[t('chgEvening'),t('chgAE'),'t']];
+return `<div class="scr"><button class="back" data-a="r-chgok">${I('back')}${t('back')}</button>
+<h1 style="margin:0;font-size:24px;line-height:1.15">${t(D?'nChgD':'nPlanA')}</h1><div class="sub">${t(D?'chgDS':'chgAS')}</div>
+<div class="mapw" style="height:230px">${mapSVG({vb:[x0,y0,Math.max(...xs)-x0+50,Math.max(...ys)-y0+50],lines:Object.keys(defs),defs,hl,me:true,meAt:me,aria:t('trTitle')})}</div>
+<div class="card chg">${rows.map(r=>`<div class="cr ${r[2]}"><span class="sub">${r[0]}</span><b>${r[1]}</b></div>`).join('')}</div>
+<div style="margin-top:auto"><button class="big-btn on" data-a="r-chgok">${t('gotIt')}</button></div></div>`}
+function rRc(){const r=S.r;
+if(r.rc)return `<div class="scr"><div class="center">${I('check')}<h2>${t(r.rc==='yes'?'rcYes':'rcNo')}</h2><div class="sub" style="font-size:17px">${t('rcThanks')}</div></div><button class="big-btn on" data-a="r-chgok">${t('gotIt')}</button></div>`;
+return `<div class="scr"><div class="center"><div style="width:76px;height:76px;border-radius:50%;background:#dff2ef;color:#0a5754;display:flex;align-items:center;justify-content:center">${I('bus')}</div>
+<h2>${t('rcQ')}</h2><div class="sub" style="font-size:17px">${t('rcS')}</div></div>
+<div class="row2"><button class="sec-btn" data-a="r-rc" data-v="no">${t('rcNoB')}</button><button class="big-btn on" style="min-height:68px;font-size:22px" data-a="r-rc" data-v="yes">${t('rcYesB')}</button></div></div>`}
+function rollRider(){log('lgRcYes')}
+
+/* driver: no trip right now */
+function dIdle(){const k=S.x.idle;let h2,sub,body='';
+if(k==='A'){h2=S.x.np>=4?t('idleNewT'):t('idleT');sub=S.x.np>=4?t('idleNewS'):t('idleS');
+ if(S.x.np>=4)body=`<ol>${ST.map((s,j)=>`<li><span class="tt">${s.at}</span><b>${esc(nm(s))}</b><span class="n">${j<3?t('expect',LINES['3'].cnt[j]):t('arrive')}</span></li>`).join('')}</ol>`}
+else if(k==='I'){h2=t('idleI');sub=t('idleIS',(S.x.eve&&S.x.eve.st?14:15))}
+else{h2=t('eveT');sub=S.c.published?t('eveSPub'):t('eveS')}
+return `<div class="pre"><div class="l"><div class="hi">${t('dHi2')}</div><h2>${h2}</h2><div class="pl">${t('plate')}</div><div class="dep ${S.c.published||S.x.np>=4||k==='I'?'':'dim'}">${I(S.c.published||S.x.np>=4||k==='I'?'check':'clock')}<span style="font-size:22px">${sub}</span></div>${body}</div>
+<div class="mapw dk">${mapSVG({vb:VB_DRIVER,dark:true,lines:['3'],hl:'3',fit:'meet',aria:h2})}</div>
+<div class="ckbar"><button class="ib x" data-a="ud">${I('menu')}${t('menu')}</button><div class="dbar"><span>${t('idleBar')}</span></div><button class="ib x" data-a="ud">${I('sos')}${t('sos')}</button></div></div>`}
+
+/* coordinator: evening plan variants, new-period plan, emergency and rider roll call */
+function eveLinesFor(fix){const L={};for(const k of ['1','2','3','4'])L[k]={...LINES[k]};
+ if(fix==='B'){L['2']={...L['2'],stops:L['2'].stops.filter(s=>s[0]!=='Bostancı'),path:LINES['2'].path.filter(p=>p[0]!==29.095)};
+  L['4']={...L['4'],stops:[['Bostancı',[29.095,40.953]],...L['4'].stops],path:[[29.095,40.953],...L['4'].path]}}
+ if(fix==='A')L['2B']={c:'#db2777',stops:[['Bostancı',[29.095,40.953]]],path:[[29.095,40.953],[29.135,40.94],[29.175,40.91],[29.21,40.893],[29.25,40.884],[29.30,40.864],[29.34,40.866],FACT]};
+ return L}
+let EMP=null;
+function empDots(){if(EMP)return EMP;let sd=7;const rnd=()=>{sd=(sd*9301+49297)%233280;return sd/233280};
+ const plan={'1':[4,5,4,3],'2':[5,4,4,4],'3':[13,3,4],'4':[5,4,3]};EMP=[];
+ for(const k in plan)LINES[k].stops.forEach((s,j)=>{for(let n=0;n<plan[k][j];n++)EMP.push({k,stop:s[0],ll:[s[1][0]+(rnd()-.5)*.03,s[1][1]+(rnd()-.5)*.018]})});return EMP}
+const NP_ROWS=m=>[['1',4,16,18,35],['2',m?3:4,m?13:17,16,m?30:33],['3',3,16,16,38],['4',m?4:3,m?16:12,16,m?34:31]];
+function cNewPlan(){const st=S.x.np,m=S.x.npMoved;const defs=m?eveLinesFor('B'):LINES;
+ const dots=st>=1?empDots().map(e=>({ll:e.ll,c:st>=2?(m&&e.stop==='Bostancı'?defs['4'].c:LINES[e.k].c):'#6b7079'})):[];
+ const btn=[['c-npimport','npImport'],['c-npsuggest','npSuggest'],['c-nppub','npPublish'],['c-nppub','npPublish'],null][st];
+ const rows=NP_ROWS(m);let side='';
+ if(st===0)side=`<div class="npe">${I('users')}<b>${t('np0')}</b><span class="sub">${t('np0S')}</span></div>`;
+ else if(st===1)side=`<div class="npe">${I('pin')}<b>${t('np1')}</b><span class="sub">${t('np1S')}</span></div>`;
+ else{const tot=rows.reduce((a,r)=>a+r[2],0),cap=rows.reduce((a,r)=>a+r[3],0);
+  side=`<div class="tiles t4"><div><b>4</b><span>${t('npVeh')}</span></div><div><b>${m?32:34} ${t('minU')}</b><span>${t('npAvg')}</span></div><div><b>38 ${t('minU')}</b><span>${t('npMax')}</span></div><div><b>%${Math.round(tot/cap*100)}</b><span>${t('npOcc')}</span></div></div>
+  <table class="cmp np"><tr><th>${t('line')}</th><th class="n">${t('npStops')}</th><th class="n">${t('npRiders')}</th><th class="n">${t('npDur')}</th></tr>
+  ${rows.map(r=>`<tr class="${r[2]>r[3]?'ov':''}"><td><i class="ld" style="background:${LINES[r[0]].c}"></i>${t('lineN',r[0])}</td><td class="n">${r[1]}</td><td class="n ${r[2]>r[3]?'red':''}">${r[2]} / ${r[3]}</td><td class="n">${r[4]} ${t('minU')}</td></tr>`).join('')}</table>
+  ${st===2?`<div class="ins">${I('warn')}<div><b>${t('npOver')}</b><span>${t('npOverS')}</span></div><button class="pbtn" data-a="c-npmove">${t('npMove')}</button></div>`:''}
+  ${st===3?`<div class="pubok">${I('check')} ${t('npMoved')}</div>`:''}${st===4?`<div class="pubok">${I('check')} ${t('npPub')}</div>`:''}`}
+ return `<div class="phd"><div><h2>${t('npT')}</h2><span class="sub">${t('npS')}</span></div>${btn?`<div class="cact"><button class="pbtn" data-a="${btn[0]}">${t(btn[1])}</button></div>`:''}</div>
+<div class="pgrid np"><div class="mapw pmap">${mapSVG({vb:[0,0,1000,694],lines:st>=2?Object.keys(defs):[],defs,hl:st===2?'2':null,dots,labels:st>=2,aria:t('npT')})}</div><div class="npside">${side}</div></div>`}
+function cEmgCard(){const e=S.x.emg;if(!e)return '';
+ if(e.done)return `<div class="nc g"><span class="h">${I('check')}<span>${t('emgOk')}<span class="sub" style="display:block;font-weight:500">${t('emgOkS',Math.max(1,Math.round((e.end-e.at)/60)))}</span></span></span></div>`;
+ return `<div class="nc r emgc"><span class="h">${I('warn')}<span>${t('emgC')}<span class="sub" style="display:block;font-weight:500">${t('emgCS')}</span></span></span><div class="cact" style="justify-content:flex-start"><button class="act" data-a="c-call">${t('emgCall')}</button><button class="act g" data-a="c-emgok">${t('emgDone')}</button></div></div>`}
+function cDelayCard(){return S.x.dl?`<div class="nc y"><span class="h">${I('clock')}<span>${t('dl3',S.x.dl)}<span class="sub" style="display:block;font-weight:500">${t('dl3S')}</span></span></span></div>`:''}
+function rTaxi(){return `<div class="scr"><div class="center" style="gap:10px"><div style="width:76px;height:76px;border-radius:50%;background:#fff4d6;color:#7a5200;display:flex;align-items:center;justify-content:center">${I('warn')}</div>
+<h2>${t('txT')}</h2><div class="sub" style="font-size:16px">${t('txS')}</div></div>
+<div class="card chg"><div class="cr t"><span class="sub">${t('txPay')}</span><b>${t('txPayB')}</b></div><div class="cr t"><span class="sub">${t('txRoute')}</span><b>${t('txRouteB')}</b></div></div>
+<div class="row2"><button class="sec-btn" data-a="r-chgok">${t('gotIt')}</button><button class="big-btn on" style="min-height:68px;font-size:20px" data-a="r-taxicall">${t('txCall')}</button></div></div>`}
+function cTaxiCard(){const x=S.c.tx;if(!x)return '';
+ if(x.st==='taxi')return `<div class="nc g"><span class="h">${I('check')}<span>${t('txDone',x.n)}<span class="sub" style="display:block;font-weight:500">${t('txDoneS')}</span></span></span></div>`;
+ if(x.st==='bk')return `<div class="nc g"><span class="h">${I('bus')}<span>${t('assigned','34 SY 112')}</span></span></div>`;
+ return `<div class="nc r"><span class="h">${I('warn')}<span>${t('txC',x.n)}<span class="sub" style="display:block;font-weight:500">${t('txCS')}</span></span></span>
+ <button class="opt sel" data-a="c-taxi"><span class="rad"></span><span><b>${t('txOpt')}<span class="rec">${t('rec')}</span></b><span class="sub">${t('txOptS',x.n)}</span></span></button>
+ <button class="opt" data-a="c-txbk"><span class="rad"></span><span><b>${t('assign')}</b><span class="sub">${t('txBkS')}</span></span></button></div>`}
+/* rider: change today's stop */
+function rStop(){const r=S.r,d=S.d;const sel=r.stopSel!=null?r.stopSel:RS();
+return `<div class="scr"><button class="back" data-a="r-home">${I('back')}${t('navHome')}</button><h1 style="margin:0;font-size:22px">${t('stT')}</h1><div class="sub">${t('stS')}</div>
+<div class="card stl">${[0,1,2].map(k=>{const dis=d.phase!=='pre'&&k<=d.i;return `<button data-a="r-stoppick" data-v="${k}" class="opt ${sel===k?'sel':''}" ${dis?'disabled':''}><span class="rad"></span><span><b>${esc(nm(ST[k]))}</b><span class="sub">${ST[k].at}${k===1?' · '+t('stUsual'):''}</span></span></button>`}).join('')}</div>
+<div class="card"><b>${t('stToday')}</b><div class="sub">${t('stNote')}</div></div>
+<div style="margin-top:auto"><button class="big-btn on" data-a="r-stopsave">${t('stSave',nm(ST[sel]))}</button></div></div>`}
+/* rider: evening, staying late */
+function rEve(){const e=S.x.eve||{};let ban='',card;
+ if(e.st===1)ban=`<div class="banner t col"><span class="h">${I('check')}${t('ot1Ban')}</span><span class="s2">${t('ot1BanS')}</span></div>`;
+ if(e.st===2)ban=`<div class="banner y col"><span class="h">${I('warn')}${t('ot2Ban')}</span><span class="s2">${t('txPayB')}</span></div>`;
+ card=e.st===1?[t('eveLbl2'),'18:15',t('eveArr2')]:e.st===2?[t('eveLbl3'),t('taxiW'),t('eveArr3')]:[t('eveLbl'),'17:10',t('eveArr')];
+ const sheet=e.sheet?`<div class="card otq"><b>${t('otQ')}</b><button class="opt" data-a="r-otset" data-v="1"><span class="rad"></span><span><b>${t('ot1')}</b><span class="sub">${t('ot1S')}</span></span></button><button class="opt" data-a="r-otset" data-v="2"><span class="rad"></span><span><b>${t('ot2')}</b><span class="sub">${t('ot2S')}</span></span></button><button class="link" data-a="r-otx">${t('cancel')}</button></div>`:'';
+ return `<div class="scr"><div class="top"><h1>${t('eveHi')}</h1><div class="sub">${t('eveLine')}</div></div>
+<div class="card eta"><div class="sub">${card[0]}</div><div class="big">${card[1]}</div><div class="at">${card[2]}</div></div>${ban}${sheet}
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:12px">${e.st?`<button class="sec-btn" data-a="r-otundo">${t('otUndo')}</button>`:e.sheet?'':`<button class="big-btn on">${t('comingOn')}</button><button class="sec-btn" data-a="r-ot">${t('otB')}</button>`}</div></div>${rNav('home')}`}
+
+Object.assign(A,{
+'r-stop'(){S.r.scr='stop';S.r.stopSel=RS()},'r-stoppick'(v){S.r.stopSel=+v},
+'r-stopsave'(){const r=S.r;const k=r.stopSel;r.scr='home';if(k===RS())return;r.stop=k;if(!r.status)r.status='coming';rNotif('pin','stN','stNS','t',[nm(ST[k]),ST[k].at]);cFeed('pin','fStop',[nm(ST[k])]);log('lgStop',nm(ST[k]))},
+'r-ot'(){S.x.eve=S.x.eve||{};S.x.eve.sheet=true},'r-otx'(){S.x.eve.sheet=false},
+'r-otset'(v){const e=S.x.eve;e.sheet=false;e.st=+v;if(+v===1){rNotif('clock','ot1Ban','ot1BanS','t');cFeed('clock','fOt1');log('lgOt1')}else{rNotif('warn','ot2Ban','txPayB','o');cFeed('warn','fOt2');log('lgOt2')}},
+'r-otundo'(){S.x.eve={st:null}},
+'c-taxi'(){const x=S.c.tx;if(!x)return;x.st='taxi';S.r.status='taxi';S.r.scr='taxi';rNotif('warn','txT','txPayB','o');log('lgTxGo')},
+'c-txbk'(){const x=S.c.tx;if(!x)return;x.st='bk';log('lgBk')},
+'r-taxicall'(){toast(t('txCalling'));S.r.scr='home'},
+'c-pmode'(v){S.c.pmode=v},
+'c-npimport'(){S.x.np=1;log('lgNp1')},'c-npsuggest'(){S.x.np=2;log('lgNp2')},
+'c-npmove'(){S.x.np=3;S.x.npMoved=true;log('lgNp3')},
+'c-nppub'(){S.x.np=4;lockPush('nPlanA','nPlanAS','chg',{k:'A'});log('lgNp4')},
+'c-call'(){toast(t('calling'))},'c-emgok'(){emgResolve()},
+
+});
+
+/* ---------- presentation scenarios ---------- */
+const noop=()=>{};
+const SCN={
+A:{setup(){S.t=14*3600;S.x.idle='A';S.r.scr='lock';S.c.tab='plan';S.c.pmode='new';S.c.rollF={ali:'app',ahmet:1,at:0}},
+ steps:[['c',noop],['c',()=>A['c-npimport']()],['c',()=>A['c-npsuggest']()],['c',()=>A['c-npmove']()],['c',()=>A['c-nppub']()],['r',()=>A['r-lockopen'](0)],['d',noop]]},
+B:{setup(){S.d.helpSeen=true;S.r.scr='home'},
+ steps:[['all',noop],['r',()=>A['r-coming']()],['r',()=>{A['r-hold']();holdAck()}],['d',()=>startTrip()],
+  ['d',()=>skipUntil(()=>S.d.phase==='stopped'&&S.d.i===0)],['d',()=>skipUntil(()=>S.d.phase==='stopped'&&S.d.i===1)],
+  ['r',()=>skipUntil(()=>S.r.hold.st==='boarded')],['c',()=>skipUntil(()=>S.d.i===2)],
+  ['d',()=>skipUntil(()=>S.d.i===3&&S.d.phase==='drive')],['r',()=>skipUntil(()=>S.d.phase==='done')]]},
+C:{setup(){S.d.helpSeen=true;S.r.status='coming';startTrip();skipUntil(()=>S.d.i===1&&S.d.phase==='drive'&&S.d.prog>.25);S.log=[];S.r.scr='home'},
+ steps:[['all',noop],['c',()=>incident(360)],['r',()=>{S.x.kOff=1;cFeed('nop','fOff2');log('lgOff2')}],
+  ['d',()=>skipUntil(()=>S.d.i===2&&S.d.phase==='drive')],['c',()=>skipUntil(()=>S.d.phase==='stopped'&&S.d.i===2)],
+  ['d',()=>{skipUntil(()=>S.d.i===3&&S.d.phase==='drive'&&S.d.prog>.3);emergency()}],['c',()=>{advance(240);emgResolve()}],
+  ['all',()=>skipUntil(()=>S.d.phase==='done')]]},
+D:{setup(){morningDone();S.t=15*3600+20*60;S.x.idle='D';S.r.scr='lock';S.c.tab='plan';S.c.rollF={ali:'app',ahmet:1,at:0}},
+ steps:[['c',noop],['c',()=>A['c-publish']()],['c',()=>A['c-fix']('A')],['c',()=>A['c-fix']('B')],['c',()=>A['c-apply']()],['r',noop],['r',()=>A['r-lockopen'](0)]]},
+E:{setup(){morningDone();S.t=15*3600;S.x.idle='D';S.r.scr='lock';S.c.tab='hist';S.c.histSel='1';S.c.rollF={ali:'app',ahmet:1,at:0}},
+ steps:[['c',noop],['c',()=>A['c-hsel']('2')],['c',noop],['c',()=>A['c-insight']()]]},
+F:{setup(){S.d.helpSeen=true;S.x.f=true;S.r.status='coming';startTrip();skipUntil(()=>S.d.i===1&&S.d.phase==='drive'&&S.d.prog>.5);S.log=[];S.r.scr='home';S.c.tab='roll'},
+ steps:[['all',noop],['d',()=>skipUntil(()=>S.d.phase==='stopped'&&S.d.i===1)],['r',()=>skipUntil(()=>S.d.i===2)],['r',()=>A['r-rc']('yes')],['c',noop]]},
+G:{setup(){S.d.helpSeen=true;S.x.g=true;S.r.status='coming';startTrip();skipUntil(()=>S.d.phase==='stopped'&&S.d.i===0);S.log=[];S.r.scr='home';S.c.tab='live'},
+ steps:[['all',noop],['all',()=>skipUntil(()=>S.d.i===1&&S.d.phase==='drive')],['r',noop],['d',()=>skipUntil(()=>S.d.phase==='stopped'&&S.d.i===1)],['r',()=>A['r-taxicall']()]]},
+H:{setup(){S.d.helpSeen=true;S.x.h=true;S.t=6*3600+50*60;S.r.status='coming';S.r.scr='home'},
+ steps:[['all',noop],['r',()=>A['r-stop']()],['r',()=>{A['r-stoppick'](2);A['r-stopsave']()}],['d',noop],['all',()=>skipUntil(()=>S.d.phase==='stopped'&&S.d.i===2)],['r',()=>skipUntil(()=>S.d.i===3&&S.d.phase==='drive')]]},
+I:{setup(){morningDone();S.t=16*3600+40*60;S.x.eve={st:null};S.x.idle='I';S.r.scr='eve';S.c.tab='live';S.c.rollF=null},
+ steps:[['all',noop],['r',()=>A['r-ot']()],['r',()=>A['r-otset'](1)],['c',noop],['r',()=>{A['r-otundo']();A['r-ot']();A['r-otset'](2)}]]}};
+
+function loadScenario(k){const keep={role:S.role,lang:S.lang,spd:S.spd,auto:false,tempo:S.tempo||0};S={...S,...fresh(),...keep,run:false,sc:k,step:0};
+ say.off=true;SCN[k].setup();say.off=false;S.focus=SCN[k].steps[0][0];bump()}
+function runTo(n){const k=S.sc;loadScenario(k);say.off=true;for(let i=1;i<=n;i++)SCN[k].steps[i][1]();say.off=false;S.step=n;S.focus=SCN[k].steps[n][0];bump()}
+function scNext(){const st=SCN[S.sc].steps;if(S.step>=st.length-1){S.auto=false;return}S.step++;say.off=true;st[S.step][1]();say.off=false;S.focus=st[S.step][0];bump()}
+function scPrev(){if(S.step>0)runTo(S.step-1)}
+const TEMPOS=[1,2,4];
+function paintScn(){const e=$('scn');if(!e)return;const k=S.sc,steps=SCN[k].steps,cap=T[S.lang].scs[k];
+ e.innerHTML=`<div class="sctabs">${Object.keys(SCN).map(x=>`<button data-a="sc-load" data-v="${x}" aria-pressed="${x===k}" title="${esc(T[S.lang].scn[x])}"><b>${x}</b><span>${esc(T[S.lang].scn[x])}</span></button>`).join('')}</div>
+<div class="sub">${esc(T[S.lang].scd[k])}</div>
+<ol>${cap.map((s,i)=>`<li class="${i<S.step?'d':i===S.step?'c':''}"><button data-a="sc-go" data-v="${i}">${esc(s)}</button></li>`).join('')}</ol>
+<div class="scc"><button class="fbtn" data-a="sc-prev" ${S.step===0?'disabled':''}>◀ ${t('scPrev')}</button><button class="nb" data-a="sc-next" ${S.step>=steps.length-1?'disabled':''}>${t('scNext')}</button></div>
+<div class="scc"><button class="fbtn" data-a="sc-auto">${I(S.auto?'pause':'play')}${t(S.auto?'scStop':'scAuto')}</button><div class="seg">${TEMPOS.map((x,i)=>`<button data-a="sc-tempo" data-v="${i}" aria-pressed="${(S.tempo||0)===i}">${x}×</button>`).join('')}</div></div>
+<h3>${t('scLog')}</h3><div class="log">${S.log.map(l=>`<div><em>${l.at}</em> ${esc(t(l.k,...l.a))}</div>`).join('')}</div>`;
+ const c=$('cap');if(c){const who=steps[S.step][0];c.innerHTML=`<span class="sct">${k} · ${esc(T[S.lang].scn[k])}</span><b>${S.step+1}/${steps.length} · ${esc(cap[S.step])}</b>${who!=='all'?`<span class="who ${who}">${t({r:'rider',d:'driver',c:'coord'}[who])}</span>`:''}`}}
+Object.assign(A,{
+'sc-load'(v){loadScenario(v)},'sc-go'(v){runTo(+v)},'sc-next'(){scNext()},'sc-prev'(){scPrev()},
+'sc-auto'(){S.auto=!S.auto;S.autoAt=performance.now()},'sc-tempo'(v){S.tempo=+v}});
+setInterval(()=>{if(S.role!=='demo'||!S.auto)return;if(performance.now()-(S.autoAt||0)>4200/TEMPOS[S.tempo||0]){S.autoAt=performance.now();scNext();render()}},200);
+
+function fromHash(){const h=location.hash.slice(1);const m={yolcu:'rider',sofor:'driver',koordinator:'coord',demo:'demo',rider:'rider',driver:'driver',coordinator:'coord'};if(m[h])setRole(m[h])}
+window.addEventListener('hashchange',()=>{fromHash();render()});
+fromHash();render();
+window.SS={get S(){return S},set S(v){S=v},render,dPrimary,A,fresh,skipUntil,advance,startTrip,loadScenario,runTo};
+
+}
+</script>
+</body>
+</html>
